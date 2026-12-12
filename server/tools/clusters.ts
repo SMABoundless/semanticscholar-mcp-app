@@ -7,7 +7,7 @@ import {
 } from "../constants.js";
 import type { ClusterPapersOutput, GroupedPaper, PaperGroup, PaperOutput } from "../output-types.js";
 import { MAX_GROUPS, MIN_TO_GROUP, centres, cosine, groupTerms, groupVectors, layOut, unit } from "../services/clusters.js";
-import { type S2Edge, type S2Page, type S2Paper, authorsLine, forList, num, toPaper } from "../services/papers.js";
+import { BRIEF_ENTRIES_CHARS, FULL_ENTRIES_CHARS, type S2Edge, type S2Page, type S2Paper, authorsLine, forList, num, toPaper } from "../services/papers.js";
 import { READ_ONLY_ANNOTATIONS, toolError, toolResult } from "../services/result.js";
 import { S2Error, idPath, noneValid, normalizePaperId, s2Request } from "../services/s2-client.js";
 import { lastPapers, papersById, remember, seenPaper } from "../services/store.js";
@@ -211,8 +211,16 @@ function groupText(group: PaperGroup, whole: boolean, withSeed: boolean): string
     ...(facts.length > 0 ? [facts.join(" · ")] : []),
   ];
   const shown = whole ? group.papers : group.papers.slice(0, TYPICAL_SHOWN);
-  lines.push(whole ? "Every paper, the most typical first:" : group.size > TYPICAL_SHOWN ? "Most typical:" : "Papers:");
-  lines.push(...shown.map(m => paperLine(m, withSeed)));
+  const listed = shown.map(m => paperLine(m, withSeed));
+  // A very large group listed whole is cut where the reply would stop being readable
+  let fit = listed.length;
+  for (let used = 0, i = 0; i < listed.length; i++) {
+    used += listed[i].length;
+    if (used > FULL_ENTRIES_CHARS + BRIEF_ENTRIES_CHARS) { fit = i; break; }
+  }
+  lines.push(!whole ? (group.size > TYPICAL_SHOWN ? "Most typical:" : "Papers:") : fit < listed.length ? `The ${num(fit)} most typical papers, the most typical first:` : "Every paper, the most typical first:");
+  lines.push(...listed.slice(0, fit));
+  if (fit < listed.length) lines.push(`…and ${num(listed.length - fit)} more, not listed here because the list is long. All of them are in the view; ask for more groups to split this one.`);
   if (!whole) {
     const top = [...group.papers].sort((a, b) => b.paper.citation_count - a.paper.citation_count)[0];
     if (top && !shown.includes(top)) lines.push("Most cited:", paperLine(top, withSeed));

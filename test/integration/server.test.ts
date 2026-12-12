@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { UI_FILES } from "../../server/resources/ui-resources.js";
 import { EXPORT_MAX_PAPERS } from "../../server/constants.js";
+import { BRIEF_ENTRIES_CHARS, FULL_ENTRIES_CHARS } from "../../server/services/papers.js";
 import { author, get, paper, post, rec, sha, startHarness, textOf, type Harness, type Route } from "../helpers/harness.js";
 
 async function withServer(routes: Route[], run: (h: Harness) => Promise<void>): Promise<void> {
@@ -20,6 +21,9 @@ async function call(h: Harness, name: string, args: Record<string, unknown>) {
   const result = await h.client.callTool({ name, arguments: args });
   return { result, text: textOf(result), data: result.structuredContent as any };
 }
+
+/** The most characters a list reply may run to: the two shares, and room for what stands above the list */
+const LONGEST_TEXT = FULL_ENTRIES_CHARS + BRIEF_ENTRIES_CHARS + 3000;
 
 const papers = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => paper(from + i));
 
@@ -163,6 +167,91 @@ const edges = [
   { isInfluential: false, intents: ["background"], contexts: ["Prior work [1]."], contextsWithIntent: [{ context: "Prior work [1].", intents: ["background"] }], citingPaper: paper(2) },
   { isInfluential: false, intents: [], contexts: [], contextsWithIntent: [], citingPaper: paper(3) },
 ];
+
+test("a long citation list stays readable in the text and whole in the view", async () => {
+  const passage = "This sentence stands in for a citing passage of ordinary length, the kind a methods section holds when it says which earlier work a step was taken from [1].";
+  const many = Array.from({ length: 400 }, (_, i) => ({
+    isInfluential: i % 20 === 0, intents: ["methodology"], contexts: [],
+    contextsWithIntent: [1, 2, 3].map(k => ({ context: `${passage} (${i}.${k})`, intents: ["methodology"] })),
+    citingPaper: paper(100 + i),
+  }));
+  const header = { name: "header", match: get(`/paper/${sha(9)}`), reply: paper(9, { citationCount: 5000, influentialCitationCount: 300 }) };
+  const page = { name: "citations", match: get(`/paper/${sha(9)}/citations`, { limit: "400" }), reply: { offset: 0, next: 400, data: many } };
+  const refs = { name: "references", match: get(`/paper/${sha(9)}/references`, { limit: "400" }), reply: { offset: 0, data: many.map(({ citingPaper, ...rest }) => ({ ...rest, citedPaper: citingPaper })) } };
+  await withServer([header, page, refs], async h => {
+    const all = await call(h, "paper_citations", { paper_id: sha(9), limit: 400 });
+    assert.equal(all.data.citations.length, 400, "the view has every citation");
+    assert.equal(all.data.citations[399].contexts.length, 3, "with its passages");
+    assert.ok(all.text.length < LONGEST_TEXT, `the text is ${all.text.length} characters`);
+    assert.match(all.text, /Among these 400: background 0, methodology 400, result 0; influential 20/, "the counts cover all 400");
+    const note = all.text.match(/This list is too long to give whole: 1–(\d+) in full, (\d+)–(\d+) in one line each, and (\d+)–400 are not listed here\./);
+    assert.ok(note, all.text.slice(0, 600));
+    const [inFull, briefFrom, briefTo, leftFrom] = note.slice(1).map(Number);
+    assert.ok(inFull >= 30, `${inFull} in full`);
+    assert.equal(briefFrom, inFull + 1);
+    assert.equal(leftFrom, briefTo + 1);
+    assert.match(all.text, /fetch fewer at a time \(limit and offset\), or narrow the list with intent or influential_only\. To group them by subject, use cluster_papers with citations_of\./);
+    assert.equal((all.text.match(/^> /gm) ?? []).length, inFull * 3, "passages only for the entries in full");
+    assert.match(all.text, new RegExp(`^${briefFrom}\\. .+ — cited [\\d,]+ — intent: methodology — ID: \`0+${100 + briefFrom - 1}\`$`, "m"));
+    assert.match(all.text, /^\d+\. .+ — influential; intent: methodology — ID: /m);
+    assert.match(all.text, new RegExp(`…and ${400 - briefTo} more, not listed here\\.$`));
+
+    // What a filter keeps is short enough to come whole
+    const few = await call(h, "paper_citations", { paper_id: sha(9), limit: 400, influential_only: true });
+    assert.equal(few.data.citations.length, 20);
+    assert.doesNotMatch(few.text.slice(0, 2000), /too long to give whole/);
+    assert.equal((few.text.match(/^> /gm) ?? []).length, 60);
+
+    const cited = await call(h, "paper_references", { paper_id: sha(9), limit: 400 });
+    assert.ok(cited.text.length < LONGEST_TEXT);
+    assert.match(cited.text, /use cluster_papers with references_of\./);
+  });
+});
+
+test("long lists from the other tools are cut the same way", async () => {
+  const batch = { name: "bulk", match: get("/paper/search/bulk"), reply: { total: 1000, token: null, data: papers(1, 1000) } };
+  const byId = { name: "batch", match: post("/paper/batch"), reply: (c: any) => (c.body.ids as string[]).map((id: string) => paper(Number(id))) };
+  const similar = { name: "similar", match: rec("GET", `/papers/forpaper/${sha(1)}`), reply: { recommendedPapers: papers(1, 500) } };
+  const passages = {
+    name: "passages", match: get("/snippet/search"),
+    reply: { data: Array.from({ length: 600 }, (_, i) => ({ score: 1 - i / 1000, snippet: { text: `Passage ${i}. ${"word ".repeat(100)}`, snippetKind: "body", section: "Methods" }, paper: { corpusId: String(5000 + i), title: `Paper holding passage ${i}`, authors: ["Ada Example"] } })) },
+  };
+  const profiles = { name: "authors", match: post("/author/batch"), reply: (c: any) => (c.body.ids as string[]).map((id: string) => author(Number(id), { affiliations: ["University of Examples, Department of Sample Data and Placeholder Studies"], homepage: "https://example.org/people/a-long-address-for-a-home-page" })) };
+  await withServer([batch, byId, similar, passages, profiles], async h => {
+    const bulk = await call(h, "paper_search_bulk", { query: "preview", limit: 1000 });
+    assert.equal(bulk.data.papers.length, 1000);
+    assert.ok(bulk.text.length < LONGEST_TEXT, `bulk text is ${bulk.text.length} characters`);
+    assert.match(bulk.text, /This list is too long to give whole: 1–\d+ in full, \d+–\d+ in one line each, and \d+–1,000 are not listed here\. All of them are in the view and held for export_papers\. To read more of them in full, ask for fewer at a time with limit and offset\./);
+
+    const second = await call(h, "paper_search_bulk", { query: "preview", limit: 400, offset: 600 });
+    assert.match(second.text, /This list is too long to give whole: 601–\d+ in full/, "numbers follow the page");
+
+    const named = await call(h, "paper_batch", { paper_ids: Array.from({ length: 500 }, (_, i) => sha(i + 1)) });
+    assert.equal(named.data.papers.length, 500);
+    assert.ok(named.text.length < LONGEST_TEXT);
+    assert.match(named.text, /To read one in full, pass its ID to paper_get\./);
+
+    const recs = await call(h, "recommendations_for_paper", { paper_id: sha(1), limit: 500 });
+    assert.equal(recs.data.papers.length, 500);
+    assert.ok(recs.text.length < LONGEST_TEXT);
+    assert.match(recs.text, /too long to give whole/);
+
+    const found = await call(h, "snippet_search", { query: "how passages are cut", limit: 600 });
+    assert.equal(found.data.count, 600);
+    assert.ok(found.text.length < LONGEST_TEXT, `passage text is ${found.text.length} characters`);
+    assert.match(found.text, /^\d+\. Paper holding passage \d+ — 1 passage — ID: `CorpusId:\d+`$/m);
+
+    const people = await call(h, "author_batch", { author_ids: Array.from({ length: 1000 }, (_, i) => String(i + 1)) });
+    assert.equal(people.data.authors.length, 1000);
+    assert.ok(people.text.length < LONGEST_TEXT, `author text is ${people.text.length} characters`);
+    assert.match(people.text, /To read one in full, pass its ID to author_get\./);
+
+    // An ordinary page is untouched
+    const page = await call(h, "paper_search_bulk", { query: "preview", limit: 50 });
+    assert.doesNotMatch(page.text, /too long to give whole/);
+    assert.equal((page.text.match(/^### /gm) ?? []).length, 50);
+  });
+});
 
 test("paper_citations: the paper's counts, intents over the page, and filters on the page", async () => {
   const header = { name: "header", match: get(`/paper/${sha(9)}`), reply: paper(9, { citationCount: 398, influentialCitationCount: 41 }) };
@@ -600,6 +689,25 @@ test("cluster_papers takes the first of a long list of recent results and says h
     assert.equal(data.considered, 12);
     assert.equal(data.left_out, 28);
     assert.match(text, /Only the first 12 were taken; 28 more are held\. Pass limit/);
+  });
+});
+
+test("cluster_papers lists a very large group only as far as is readable", async () => {
+  // Titles of about 300 characters: 150 of them in a line each run past what a reply should hold
+  const found = embedded(450).map(p => ({ ...p, title: `${p.title}: ${"a long subtitle that goes on ".repeat(10)}` }));
+  const ids = found.map(p => p.paperId as string);
+  const routes: Route[] = [
+    { name: "papers and embeddings", match: post("/paper/batch"), reply: (c: any) => (c.url.searchParams.get("fields").startsWith("paperId,embedding") ? vectorsOnly(c.body.ids, found) : c.body.ids.map((id: string) => found.find(p => p.paperId === id) ?? null)) },
+  ];
+  await withServer(routes, async h => {
+    const { text, data } = await call(h, "cluster_papers", { paper_ids: ids, groups: 3, detail_group: 1 });
+    assert.deepEqual(data.groups.map((g: any) => g.size), [150, 150, 150]);
+    assert.equal(data.groups[0].papers.length, 150, "the view has the whole group");
+    const listed = text.match(/The (\d+) most typical papers, the most typical first:/);
+    assert.ok(listed, text.slice(0, 1500));
+    assert.ok(Number(listed[1]) > 100 && Number(listed[1]) < 150, `${listed[1]} listed`);
+    assert.match(text, new RegExp(`…and ${150 - Number(listed[1])} more, not listed here because the list is long\\. All of them are in the view; ask for more groups to split this one\\.`));
+    assert.ok(text.length < LONGEST_TEXT + 6000, `the text is ${text.length} characters`);
   });
 });
 

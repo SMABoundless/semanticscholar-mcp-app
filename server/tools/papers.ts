@@ -7,7 +7,7 @@ import {
 } from "../constants.js";
 import type { AutocompleteOutput, BulkSearchOutput, PaperBatchOutput, PaperSearchOutput } from "../output-types.js";
 import {
-  type S2Page, type S2Paper, SEPARATOR, filterNotes, filtersLine, forList, num, offsetPage, pageLine, paperDetailText, paperEntry,
+  type S2Page, type S2Paper, LONG_LIST_NOTE, MORE_BY_ID, MORE_BY_OFFSET, boundedList, filterNotes, filtersLine, forList, num, offsetPage, pageLine, paperBrief, paperDetailText, paperEntry,
   s2PaperUrl, toPaper, toPaperDetail,
 } from "../services/papers.js";
 import { READ_ONLY_ANNOTATIONS, toolError, toolResult } from "../services/result.js";
@@ -105,7 +105,7 @@ Returns: a numbered list with title, authors, venue, year, citation count (and h
       if (page.next != null && page.next >= RELEVANCE_SEARCH_REACH) page.next = null;
       const output: PaperSearchOutput = { query, filters: notesOf(filters), page, papers: papers.map(forList) };
       const head = `## Paper search: "${query}"\n${filtersLine(output.filters)}${pageLine(page, "papers")}`;
-      return toolResult(papers.length > 0 ? `${head}\n\n${papers.map((p, i) => paperEntry(p, page.offset + i + 1)).join(SEPARATOR)}` : head, output);
+      return toolResult(papers.length > 0 ? `${head}\n\n${boundedList(papers, { first: page.offset + 1, full: paperEntry, brief: paperBrief, more: MORE_BY_OFFSET })}` : head, output);
     } catch (error) {
       return toolError(error);
     }
@@ -128,7 +128,7 @@ ${FILTER_ARGS}
   - limit (number): papers shown per page (1-${num(MAX_BULK_LIMIT)}, default 50)
   - token (string, optional) and offset (number): for paging; pass the values the previous page gave as its next page
 
-Returns: the number of matching papers and a numbered list. There is no relevance ranking and no TLDR here. Semantic Scholar hands matches over in batches of up to ${num(MAX_BULK_LIMIT)}; the whole batch is held for export, so export_papers with no IDs exports all of it, not only the page shown.`,
+Returns: the number of matching papers and a numbered list. There is no relevance ranking and no TLDR here. Semantic Scholar hands matches over in batches of up to ${num(MAX_BULK_LIMIT)}; the whole batch is held for export, so export_papers with no IDs exports all of it, not only the page shown. ${LONG_LIST_NOTE}`,
     inputSchema: z.object({
       query: z.string().trim().min(1).describe('Query in bulk-search syntax, e.g. ("citation intent" | "citation function") +classification -survey'),
       ...FILTERS,
@@ -163,7 +163,7 @@ Returns: the number of matching papers and a numbered list. There is no relevanc
           ? `Next page: ${next.token ? `token="${next.token}", ` : ""}offset=${next.offset}.`
           : "This is the last page.");
         if (batch.papers.length > papers.length) lines.push(`All ${num(batch.papers.length)} papers of the batch are held for export: export_papers with no IDs exports them.`);
-        lines.push("", papers.map((p, i) => paperEntry(p, offset + i + 1)).join(SEPARATOR));
+        lines.push("", boundedList(papers, { first: offset + 1, full: paperEntry, brief: paperBrief, more: MORE_BY_OFFSET }));
       } else {
         lines.push(batch.total > 0 ? "No papers on this page." : "No papers found.");
       }
@@ -263,7 +263,7 @@ Returns: title, authors with their author IDs, venue, dates, publication types, 
 Args:
   - paper_ids (string[]): IDs in any form paper_get accepts, mixed freely, e.g. ["DOI:10.18653/v1/N19-1361", "ARXIV:1706.03762", "PMID:19872477"]
 
-Returns: a numbered list in the same form as paper_search, in the order asked, and the IDs Semantic Scholar does not know.`,
+Returns: a numbered list in the same form as paper_search, in the order asked, and the IDs Semantic Scholar does not know. ${LONG_LIST_NOTE}`,
     inputSchema: z.object({ paper_ids: z.array(PaperIdSchema).min(1).max(BATCH_MAX_PAPERS).describe(`Paper IDs (1-${BATCH_MAX_PAPERS})`) }),
     annotations: READ_ONLY_ANNOTATIONS,
     _meta: { ui: { resourceUri: "ui://semanticscholar/paper-batch.html" } },
@@ -277,7 +277,7 @@ Returns: a numbered list in the same form as paper_search, in the order asked, a
       const output: PaperBatchOutput = { papers: papers.map(forList), not_found: notFound };
       const lines = [`## ${num(papers.length)} of ${num(ids.length)} papers found`];
       if (notFound.length > 0) lines.push(`Not known to Semantic Scholar: ${notFound.join(", ")}`);
-      if (papers.length > 0) lines.push("", papers.map((p, i) => paperEntry(p, i + 1)).join(SEPARATOR));
+      if (papers.length > 0) lines.push("", boundedList(papers, { full: paperEntry, brief: paperBrief, more: MORE_BY_ID }));
       return toolResult(lines.join("\n"), output);
     } catch (error) {
       return toolError(error);

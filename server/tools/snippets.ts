@@ -3,7 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { GRAPH_API, MAX_BULK_LIMIT, SNIPPET_FIELDS } from "../constants.js";
 import type { SnippetGroup, SnippetSearchOutput } from "../output-types.js";
-import { filterNotes, filtersLine, num } from "../services/papers.js";
+import { LONG_LIST_NOTE, boundedList, filterNotes, filtersLine, num } from "../services/papers.js";
 import { READ_ONLY_ANNOTATIONS, toolError, toolResult } from "../services/result.js";
 import { normalizePaperId, s2Request } from "../services/s2-client.js";
 import { PaperIdSchema } from "./papers.js";
@@ -65,7 +65,7 @@ Args:
   - min_citation_count (number, optional): only papers cited at least this many times
   - inserted_before (string, optional): only papers added to Semantic Scholar before this date (YYYY-MM-DD, YYYY-MM or YYYY)
 
-Returns: passages grouped by paper, each with its section heading, where it is from (title, abstract or body) and a match score. Each paper is named by its corpus ID ("CorpusId:123"), which paper_get, paper_citations and export_papers accept. Body passages exist only for papers whose full text Semantic Scholar holds, mostly open access; figure captions and bibliographies are not searched.`,
+Returns: passages grouped by paper, each with its section heading, where it is from (title, abstract or body) and a match score. Each paper is named by its corpus ID ("CorpusId:123"), which paper_get, paper_citations and export_papers accept. Body passages exist only for papers whose full text Semantic Scholar holds, mostly open access; figure captions and bibliographies are not searched. ${LONG_LIST_NOTE}`,
     inputSchema: z.object({
       query: z.string().trim().min(1).describe("Plain words describing what the passage should say"),
       limit: z.number().int().min(1).max(MAX_BULK_LIMIT).default(10).describe(`Passages to return (1-${MAX_BULK_LIMIT}, default 10)`),
@@ -98,15 +98,20 @@ Returns: passages grouped by paper, each with its section heading, where it is f
       ]);
       const output: SnippetSearchOutput = { query, filters, count, groups };
       const head = `## Passages matching "${query}"\n${filtersLine(filters)}${count > 0 ? `${num(count)} passages from ${num(groups.length)} papers.` : "No passages found. Body text is searched only for papers whose full text Semantic Scholar holds; try fewer or plainer words, or paper_search."}`;
-      const body = groups.map((g, i) => {
-        const lines = [`### ${i + 1}. ${g.title}`, `${g.authors.slice(0, 3).join(", ")}${g.authors.length > 3 ? " et al." : ""}${g.authors.length > 0 ? " | " : ""}ID: \`${g.id}\`${g.license ? ` | Licence: ${g.license}` : ""}`];
+      const groupText = (g: SnippetGroup, n: number): string => {
+        const lines = [`### ${n}. ${g.title}`, `${g.authors.slice(0, 3).join(", ")}${g.authors.length > 3 ? " et al." : ""}${g.authors.length > 0 ? " | " : ""}ID: \`${g.id}\`${g.license ? ` | Licence: ${g.license}` : ""}`];
         for (const s of g.snippets) {
           const where = [s.kind, s.section].filter(Boolean).join(": ");
           lines.push(`${where ? `**${where}**` : "**Passage**"}${s.score != null ? ` (score ${s.score.toFixed(2)})` : ""}`, `> ${shorten(s.text).replace(/\n+/g, "\n> ")}`);
         }
         return lines.join("\n");
+      };
+      const body = boundedList(groups, {
+        full: groupText,
+        brief: (g, n) => `${n}. ${g.title} — ${g.snippets.length} passage${g.snippets.length === 1 ? "" : "s"} — ID: \`${g.id}\``,
+        more: "The papers are numbered here; all their passages are in the view. To read more of them, ask for fewer passages, or search inside the papers that matter with paper_ids.",
       });
-      return toolResult(count > 0 ? `${head}\n\n${body.join("\n\n---\n\n")}` : head, output);
+      return toolResult(count > 0 ? `${head}\n\n${body}` : head, output);
     } catch (error) {
       return toolError(error);
     }

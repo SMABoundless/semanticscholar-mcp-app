@@ -304,3 +304,66 @@ export function filterNotes(pairs: [string, string | number | boolean | undefine
 }
 
 export const SEPARATOR = "\n\n---\n\n";
+
+/** Characters of a text reply that go to entries written out in full */
+export const FULL_ENTRIES_CHARS = 40_000;
+/** Characters that then go to entries cut to one line each */
+export const BRIEF_ENTRIES_CHARS = 12_000;
+
+/** One paper in a line, for the part of a long list that is not written out in full. */
+export function paperBrief(p: PaperOutput, index: number, extra?: string | null): string {
+  const facts = [authorsLine(p, 1), p.id ? `cited ${num(p.citation_count)}` : null, extra || null, p.id ? `ID: \`${p.id}\`` : "not in Semantic Scholar's corpus"].filter(Boolean);
+  return `${index}. ${p.title}${p.year ? ` (${p.year})` : ""} — ${facts.join(" — ")}`;
+}
+
+export function authorBrief(a: AuthorOutput, index: number): string {
+  return `${index}. ${a.name} — h-index ${a.h_index} — ${num(a.paper_count)} papers — ID: \`${a.id}\``;
+}
+
+/**
+ * A numbered list for the model, kept to a length it can read. The view gets
+ * every entry whatever happens here. Entries are written out in full until
+ * they have used FULL_ENTRIES_CHARS, then in one line each until those have
+ * used BRIEF_ENTRIES_CHARS, and the rest are counted, not listed. A note at
+ * the top says which is which, and `more` says how to read the rest.
+ */
+export function boundedList<T>(
+  items: T[],
+  options: { first?: number; full: (item: T, index: number) => string; brief: (item: T, index: number) => string; more: string },
+): string {
+  const first = options.first ?? 1;
+  const whole: string[] = [];
+  let used = 0;
+  let i = 0;
+  for (; i < items.length; i++) {
+    const text = options.full(items[i], first + i);
+    // The first entry is always given, however long it is
+    if (i > 0 && used + text.length > FULL_ENTRIES_CHARS) break;
+    whole.push(text);
+    used += text.length;
+  }
+  if (i === items.length) return whole.join(SEPARATOR);
+  const inFull = i;
+  const lines: string[] = [];
+  used = 0;
+  for (; i < items.length; i++) {
+    const text = options.brief(items[i], first + i);
+    if (used + text.length > BRIEF_ENTRIES_CHARS) break;
+    lines.push(text);
+    used += text.length;
+  }
+  const span = (from: number, to: number): string => (from === to ? num(first + from) : `${num(first + from)}–${num(first + to)}`);
+  const parts = [`${span(0, inFull - 1)} in full`];
+  if (lines.length > 0) parts.push(`${span(inFull, i - 1)} in one line each`);
+  const left = items.length - i;
+  const note = `This list is too long to give whole: ${parts.join(", ")}${left > 0 ? `, and ${span(i, items.length - 1)} ${left === 1 ? "is" : "are"} not listed here` : ""}. ${options.more}`;
+  return [note, "", whole.join(SEPARATOR), ...(lines.length > 0 ? ["", "---", "", "In one line each:", ...lines] : []), ...(left > 0 ? ["", `…and ${num(left)} more, not listed here.`] : [])].join("\n");
+}
+
+/** For the description of a tool whose list can be long. */
+export const LONG_LIST_NOTE = "A long list is not written out whole in the reply: the first entries come in full, the next in one line each, and the reply says where it stops. The view shows all of them.";
+
+/** How to read the rest of a list of papers that pages by offset. */
+export const MORE_BY_OFFSET = "All of them are in the view and held for export_papers. To read more of them in full, ask for fewer at a time with limit and offset.";
+/** The same for a list that has no paging. */
+export const MORE_BY_ID = "All of them are in the view and held for export_papers. To read one in full, pass its ID to paper_get.";

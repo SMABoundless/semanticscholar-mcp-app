@@ -3,7 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { GRAPH_API, MAX_RECOMMENDATIONS, MAX_SEEDS, PAPER_BULK_FIELDS, RECOMMENDATIONS_API, RECOMMENDATION_POOLS } from "../constants.js";
 import type { PaperOutput, RecommendationsOutput, SeedPaper } from "../output-types.js";
-import { type S2Paper, SEPARATOR, forList, num, paperEntry, toPaper } from "../services/papers.js";
+import { type S2Paper, LONG_LIST_NOTE, MORE_BY_ID, boundedList, forList, num, paperBrief, paperEntry, toPaper } from "../services/papers.js";
 import { READ_ONLY_ANNOTATIONS, toolError, toolResult } from "../services/result.js";
 import { idPath, normalizePaperId, s2Request } from "../services/s2-client.js";
 import { remember, seenPaper } from "../services/store.js";
@@ -41,7 +41,7 @@ async function seeds(ids: string[]): Promise<SeedPaper[]> {
 const seedLine = (s: SeedPaper): string => `- ${s.title ? `“${s.title}”${s.year ? ` (${s.year})` : ""} ` : ""}\`${s.id}\``;
 
 function listText(papers: PaperOutput[]): string {
-  return papers.map((p, i) => paperEntry(p, i + 1)).join(SEPARATOR);
+  return boundedList(papers, { full: paperEntry, brief: paperBrief, more: MORE_BY_ID });
 }
 
 export function registerRecommendationTools(server: McpServer): void {
@@ -54,7 +54,7 @@ Args:
   - from (string): the pool to recommend from: "recent" (papers of roughly the last two months, any field; default) or "all-cs" (all computer science papers, any date)
   - limit (number): how many (1-${MAX_RECOMMENDATIONS}, default 20)
 
-Returns: a numbered list in the same form as paper_search, most similar first. The pools are narrow: for an older paper outside computer science, "recent" finds only new work and "all-cs" may find little. To steer by several papers, with some to move away from, use recommendations_from_lists.`,
+Returns: a numbered list in the same form as paper_search, most similar first. The pools are narrow: for an older paper outside computer science, "recent" finds only new work and "all-cs" may find little. To steer by several papers, with some to move away from, use recommendations_from_lists. ${LONG_LIST_NOTE}`,
     inputSchema: z.object({
       paper_id: PaperIdSchema,
       from: z.enum(RECOMMENDATION_POOLS).default("recent").describe('The pool: "recent" or "all-cs"'),
@@ -88,7 +88,7 @@ Args:
   - negative_paper_ids (string[]): papers they should not resemble (0-${MAX_SEEDS})
   - limit (number): how many (1-${MAX_RECOMMENDATIONS}, default 20)
 
-Returns: the two lists by title, then a numbered list of recommendations in the same form as paper_search. Recommendations are drawn from recent papers (roughly the last two months), so this finds new work near the examples, not the classic papers of a field.`,
+Returns: the two lists by title, then a numbered list of recommendations in the same form as paper_search. Recommendations are drawn from recent papers (roughly the last two months), so this finds new work near the examples, not the classic papers of a field. ${LONG_LIST_NOTE}`,
     inputSchema: z.object({
       positive_paper_ids: z.array(PaperIdSchema).min(1).max(MAX_SEEDS).describe(`Papers to move towards (1-${MAX_SEEDS})`),
       negative_paper_ids: z.array(PaperIdSchema).max(MAX_SEEDS).default([]).describe(`Papers to move away from (0-${MAX_SEEDS})`),

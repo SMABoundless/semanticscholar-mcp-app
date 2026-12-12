@@ -3,7 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { EDGE_FIELDS, GRAPH_API, INTENTS, MAX_BULK_LIMIT } from "../constants.js";
 import type { CitationOutput, CitationsOutput } from "../output-types.js";
-import { type S2Edge, type S2Page, type S2Paper, SEPARATOR, forList, num, offsetPage, paperEntry, toCitation, toPaper } from "../services/papers.js";
+import { type S2Edge, type S2Page, type S2Paper, LONG_LIST_NOTE, boundedList, forList, num, offsetPage, paperBrief, paperEntry, toCitation, toPaper } from "../services/papers.js";
 import { READ_ONLY_ANNOTATIONS, toolError, toolResult } from "../services/result.js";
 import { idPath, normalizePaperId, s2Request } from "../services/s2-client.js";
 import { remember, seenPaper } from "../services/store.js";
@@ -46,6 +46,12 @@ function citationText(c: CitationOutput, index: number): string {
   }
   if (c.contexts.length > 3) lines.push(`…and ${c.contexts.length - 3} more citing passages.`);
   return lines.join("\n");
+}
+
+/** One citation in a line: the paper, whether it is influential, and what it is for. */
+function citationBrief(c: CitationOutput, index: number): string {
+  const marks = [c.influential ? "influential" : null, c.intents.length > 0 ? `intent: ${c.intents.join(", ")}` : null].filter(Boolean).join("; ");
+  return paperBrief(c.paper, index, marks);
 }
 
 const ARGS = `Args:
@@ -100,7 +106,12 @@ async function run(direction: Direction, rawId: string, limit: number, offset: n
     const what = [intent ? `intent ${intent}` : null, influentialOnly ? "influential only" : null].filter(Boolean).join(", ");
     lines.push(`Filter (${what}): ${num(kept.length)} of the ${num(fetched.length)} fetched are kept. The filter applies to this page only; other pages may hold more.`);
   }
-  if (kept.length > 0) lines.push("", kept.map((c, i) => citationText(c, i + 1)).join(SEPARATOR));
+  if (kept.length > 0) {
+    lines.push("", boundedList(kept, {
+      full: citationText, brief: citationBrief,
+      more: `All of them are in the view and held for export_papers. To read more of them in full with their citing passages, fetch fewer at a time (limit and offset)${intent || influentialOnly ? "" : ", or narrow the list with intent or influential_only"}. To group them by subject, use cluster_papers with ${direction === "citations" ? "citations_of" : "references_of"}.`,
+    }));
+  }
   return toolResult(lines.join("\n"), output);
 }
 
@@ -120,7 +131,7 @@ export function registerCitationTools(server: McpServer): void {
 
 ${ARGS}
 
-Returns: the paper's citation and influential-citation counts; how many of the fetched citations fall under each intent; then each citing paper with its intents and up to three citing passages. Newest citing papers come first, and the newest often have no citing text yet. The intent and influential filters are applied to the page fetched, so fetch a large page (up to ${num(MAX_BULK_LIMIT)}) to filter well. Only the first 10,000 citations of a paper can be reached.`,
+Returns: the paper's citation and influential-citation counts; how many of the fetched citations fall under each intent; then each citing paper with its intents and up to three citing passages. Newest citing papers come first, and the newest often have no citing text yet. The intent and influential filters are applied to the page fetched, so fetch a large page (up to ${num(MAX_BULK_LIMIT)}) to filter well. Only the first 10,000 citations of a paper can be reached. ${LONG_LIST_NOTE}`,
     inputSchema,
     annotations: READ_ONLY_ANNOTATIONS,
     _meta: { ui: { resourceUri: "ui://semanticscholar/paper-citations.html" } },
@@ -138,7 +149,7 @@ Returns: the paper's citation and influential-citation counts; how many of the f
 
 ${ARGS}
 
-Returns: each referenced paper with its intents and up to three citing passages. A reference Semantic Scholar could not match to a paper in its corpus is listed by title only, without an ID. The filters are applied to the page fetched.`,
+Returns: each referenced paper with its intents and up to three citing passages. A reference Semantic Scholar could not match to a paper in its corpus is listed by title only, without an ID. The filters are applied to the page fetched. ${LONG_LIST_NOTE}`,
     inputSchema,
     annotations: READ_ONLY_ANNOTATIONS,
     _meta: { ui: { resourceUri: "ui://semanticscholar/paper-references.html" } },

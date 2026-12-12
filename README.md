@@ -184,6 +184,10 @@ Groups shade into each other: a paper near the edge of one could as well sit in 
 
 `export_papers` writes RIS (Zotero, EndNote, Mendeley, Covidence, Rayyan), BibTeX or CSV. With no IDs it exports the most recent results, which after a bulk search is the whole batch of up to 1,000, not only the page shown. With IDs it exports those papers, up to 500. A paper that appears twice, by ID or by DOI, is written once. In a view, tick papers on as many pages as you like and press a format.
 
+### Long lists
+
+A tool's reply has two halves: text for the model to read, and data for the view. The view always gets every entry. The text is kept to a length a model can read, about 50,000 characters at most: the first entries are written out in full, the next in one line each (title, year, first author, citation count, ID), and the rest are counted, with a note at the top saying which is which and how to read more. An ordinary page comes whole; this applies when hundreds are asked for at once, as with 400 citations and their citing passages, 1,000 bulk results, or 500 recommendations. Counts given above a list, such as how many citations fall under each intent, always cover every entry fetched.
+
 ### What the server keeps
 
 Nothing is written to disk. While it runs, the server holds in memory the last list of results (for "export those"), up to 2,000 papers it has shown (so papers ticked on several pages can be exported without asking again) and up to 3,000 embeddings (so the same papers can be grouped again without asking). All are gone when the server stops.
