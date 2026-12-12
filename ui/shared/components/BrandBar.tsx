@@ -21,6 +21,9 @@ const CATEGORY_OF_TOOL: Record<string, { category: Category; label: string }> = 
   check_references: { category: "sources", label: "References check" },
   cluster_papers: { category: "topics", label: "Groups" },
   export_papers: { category: "works", label: "Export" },
+  dataset_list: { category: "works", label: "Datasets" },
+  dataset_files: { category: "works", label: "Dataset files" },
+  dataset_updates: { category: "works", label: "Dataset updates" },
 };
 
 /** The kind of thing a tool's view shows, and its colour group. */

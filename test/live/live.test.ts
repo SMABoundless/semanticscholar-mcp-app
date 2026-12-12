@@ -218,3 +218,31 @@ test("cluster_papers: a search grouped by SPECTER2 embeddings, then regrouped", 
   assert.match(citing.source.label, /^Papers citing “Structural Scaffolds/);
   assert.ok(citing.placed >= 40 && citing.left_out > 0, `${citing.placed} placed, ${citing.left_out} left out`);
 });
+
+test("datasets: the releases, a dataset's files with sizes, and the changes since the release before", async () => {
+  const list = await call("dataset_list", {});
+  assert.match(list.release, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(list.release, list.latest);
+  assert.equal(list.releases[0], list.latest, "the newest release is first");
+  assert.ok(list.releases.length > 100);
+  const names = list.datasets.map((d: any) => d.name);
+  for (const name of ["papers", "abstracts", "citations", "tldrs", "publication-venues"]) assert.ok(names.includes(name), `${name} is a dataset`);
+  assert.ok(list.datasets.every((d: any) => d.description && d.readme), "each has a description and documentation");
+
+  // The smallest dataset: one file
+  const files = await call("dataset_files", { dataset: "publication-venues" });
+  assert.equal(files.release, list.latest);
+  assert.ok(files.files.length >= 1);
+  assert.ok(files.files.every((f: any) => f.url.startsWith("https://") && f.name.endsWith(".gz")));
+  assert.ok(files.files.every((f: any) => f.bytes > 1_000_000), "sizes were read");
+  assert.equal(files.total_bytes, files.files.reduce((sum: number, f: any) => sum + f.bytes, 0));
+  assert.ok(Date.parse(files.expires_at) > Date.now() + 24 * 3600 * 1000, "the links last more than a day");
+  assert.match(files.readme, /LICENSE/i);
+
+  const updates = await call("dataset_updates", { dataset: "tldrs", from_release: list.releases[1] });
+  assert.equal(updates.start_release, list.releases[1]);
+  assert.equal(updates.end_release, list.latest);
+  assert.equal(updates.steps.length, 1);
+  assert.equal(updates.steps[0].to_release, list.latest);
+  assert.equal(updates.file_count, updates.steps[0].update_files.length + updates.steps[0].delete_files.length);
+});

@@ -3,6 +3,7 @@ export const SERVER_VERSION = "0.1.0";
 
 export const GRAPH_API = "https://api.semanticscholar.org/graph/v1";
 export const RECOMMENDATIONS_API = "https://api.semanticscholar.org/recommendations/v1";
+export const DATASETS_API = "https://api.semanticscholar.org/datasets/v1";
 
 /** A key allows one request a second; requests are spaced this far apart. */
 export const REQUEST_SPACING_MS = 1050;
@@ -73,3 +74,15 @@ export const EMBEDDING_FIELD = "embedding.specter_v2";
 export const EMBEDDING_BATCH = 250;
 /** Embeddings are kept in memory so that regrouping the same papers asks for nothing: this many at most (about 3 kB each) */
 export const VECTORS_HELD = 3000;
+
+// The datasets: whole-corpus files for download
+/** The list of releases is asked for once and kept this long; a release is added about once a week */
+export const RELEASES_HELD_MS = 60 * 60 * 1000;
+/** A file's size is read by asking its link for one byte. This many are asked at once, */
+export const SIZE_PROBES_AT_ONCE = 16;
+/** each waits this long at most, */
+export const SIZE_PROBE_TIMEOUT_MS = 5000;
+/** no new one starts after this long, */
+export const SIZE_PROBE_BUDGET_MS = 8000;
+/** and this many files at most are asked about. */
+export const SIZE_PROBE_MAX_FILES = 240;

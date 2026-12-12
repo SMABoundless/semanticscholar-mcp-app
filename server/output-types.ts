@@ -348,3 +348,73 @@ export interface ClusterPapersOutput {
   /** Why the seed paper could not be used, when it could not */
   seed_problem: string | null;
 }
+
+// ---------- Datasets ----------
+
+/** One dataset of a release: a set of files holding one kind of record for the whole corpus. */
+export interface DatasetSummary {
+  name: string;
+  description: string;
+  /** Semantic Scholar's documentation of the dataset: what the records hold, the licence, how to cite */
+  readme: string | null;
+}
+
+export interface DatasetListOutput {
+  /** The release shown, as its date: YYYY-MM-DD */
+  release: string;
+  /** The newest release; null when the list of releases could not be read */
+  latest: string | null;
+  /** Every release, the newest first */
+  releases: string[];
+  /** Semantic Scholar's note on the release as a whole: terms of use */
+  readme: string | null;
+  datasets: DatasetSummary[];
+}
+
+/** One file to download. */
+export interface DatasetFile {
+  /** The file's name, taken from its link */
+  name: string;
+  /** A link that works for a few days, then must be asked for again */
+  url: string;
+  /** The file's size; null when it could not be read */
+  bytes: number | null;
+}
+
+export interface DatasetFilesOutput {
+  release: string;
+  dataset: string;
+  description: string;
+  readme: string | null;
+  files: DatasetFile[];
+  /** The size of all the files; null unless every file's size is known */
+  total_bytes: number | null;
+  /** When the first of the links stops working (ISO date and time); null when the links do not say */
+  expires_at: string | null;
+  /** When the links were fetched (ISO date and time) */
+  fetched_at: string;
+}
+
+/** The changes from one release to the next. */
+export interface DatasetUpdateStep {
+  from_release: string;
+  to_release: string;
+  /** Files of records to add, or to put in place of the record with the same key */
+  update_files: DatasetFile[];
+  /** Files of records to remove */
+  delete_files: DatasetFile[];
+}
+
+export interface DatasetUpdatesOutput {
+  dataset: string;
+  start_release: string;
+  end_release: string;
+  /** One step per release in between, in the order they are to be applied */
+  steps: DatasetUpdateStep[];
+  /** Files in all the steps together */
+  file_count: number;
+  /** The size of all the files; null unless every file's size is known */
+  total_bytes: number | null;
+  expires_at: string | null;
+  fetched_at: string;
+}

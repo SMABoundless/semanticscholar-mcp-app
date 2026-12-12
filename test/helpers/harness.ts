@@ -13,6 +13,7 @@ import { clearBulkBatch } from "../../server/tools/papers.js";
 import { clearCitationHeaders } from "../../server/tools/citations.js";
 import { referenceCheck } from "../../server/tools/references.js";
 import { clearVectors } from "../../server/tools/clusters.js";
+import { clearDatasetCache } from "../../server/tools/datasets.js";
 
 export interface Call {
   method: string;
@@ -30,7 +31,8 @@ export interface Route {
   reply: unknown | ((call: Call) => unknown);
   /** A status, or one per time the route is used (the last repeats) */
   status?: number | number[];
-  headers?: Record<string, string>;
+  /** Headers of the reply, or a function of the request */
+  headers?: Record<string, string> | ((call: Call) => Record<string, string>);
 }
 
 export interface Harness {
@@ -56,6 +58,7 @@ export async function startHarness(routes: Route[]): Promise<Harness> {
   clearBulkBatch();
   clearCitationHeaders();
   clearVectors();
+  clearDatasetCache();
 
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(typeof input === "string" || input instanceof URL ? input.toString() : input.url);
@@ -73,7 +76,7 @@ export async function startHarness(routes: Route[]): Promise<Harness> {
     const payload = typeof route.reply === "function" ? (route.reply as (c: Call) => unknown)(call) : route.reply;
     return new Response(typeof payload === "string" ? payload : JSON.stringify(payload), {
       status,
-      headers: { "content-type": "application/json", ...route.headers },
+      headers: { "content-type": "application/json", ...(typeof route.headers === "function" ? route.headers(call) : route.headers) },
     });
   }) as typeof fetch;
 
@@ -126,6 +129,29 @@ export function post(path: string, test: (body: Record<string, unknown>) => bool
 /** Matches a request to the Recommendations API. */
 export function rec(method: "GET" | "POST", path: string, params: Params = {}): Route["match"] {
   return call => call.method === method && call.url.hostname === API && call.url.pathname === `/recommendations/v1${path}` && paramsMatch(call.url, params);
+}
+
+/** Matches a GET to the Datasets API. */
+export function ds(path: string): Route["match"] {
+  return call => call.method === "GET" && call.url.hostname === API && call.url.pathname === `/datasets/v1${path}`;
+}
+
+/** Where the dataset files are kept. A request there asks for a file's first byte, to learn its size. */
+export const FILE_HOST = "ai2-s2ag.s3.amazonaws.com";
+
+/** A signed link to a dataset file, as the Datasets API gives them. */
+export const fileLink = (path: string, expires = 1797710917): string =>
+  `https://${FILE_HOST}/${path}?AWSAccessKeyId=MADEUPKEY&Signature=made-up&x-amz-security-token=made-up-token&Expires=${expires}`;
+
+/** Answers the request for a file's first byte: every file is as many bytes long as `size` says for its path. */
+export function fileSizes(size: (path: string) => number): Route {
+  return {
+    name: "file sizes",
+    match: call => call.url.hostname === FILE_HOST && call.headers.Range === "bytes=0-0",
+    status: 206,
+    reply: "x",
+    headers: call => ({ "content-type": "application/octet-stream", "content-range": `bytes 0-0/${size(call.url.pathname)}` }),
+  };
 }
 
 /** A 40-character paper ID that ends in the number given. */

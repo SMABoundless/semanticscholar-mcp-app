@@ -3,9 +3,10 @@
 //
 // Every function here is pure, so the labels can be tested without a browser.
 
+import { allFiles, sizeSummary } from "./datasets";
 import type {
   AuthorBatchOutput, AuthorOutput, AuthorPapersOutput, AuthorSearchOutput, AutocompleteOutput, BulkSearchOutput, CheckReferencesOutput, CitationsOutput,
-  ClusterPapersOutput,
+  ClusterPapersOutput, DatasetFilesOutput, DatasetListOutput, DatasetUpdatesOutput,
   ExportOutput, OffsetPage, PaperAuthorsOutput, PaperBatchOutput, PaperDetailOutput, PaperSearchOutput, RecommendationsOutput,
   SnippetSearchOutput,
 } from "../../../server/output-types";
@@ -127,6 +128,21 @@ const SUMMARIES: Record<string, (data: unknown, args: Args) => ViewSummary> = {
     title: `Passages: ${quote(shorten(d.query))}`,
     facts: d.count > 0 ? [count(d.count, "passage"), `from ${count(d.groups.length, "paper")}`] : [],
     alerts: d.count > 0 ? [] : [NOTHING],
+  })),
+  dataset_list: on<DatasetListOutput>((d) => ({
+    title: `Datasets: release ${d.release}`,
+    facts: present([count(d.datasets.length, "dataset"), d.latest === d.release ? "the latest release" : null]),
+    alerts: d.datasets.length === 0 ? [NOTHING] : d.latest && d.latest !== d.release ? [{ tone: "warn", text: "Not the latest" }] : [],
+  })),
+  dataset_files: on<DatasetFilesOutput>((d) => ({
+    title: `Dataset files: ${d.dataset}`,
+    facts: d.files.length > 0 ? [`release ${d.release}`, ...sizeSummary(d.files).split(" · ")] : [`release ${d.release}`],
+    alerts: d.files.length === 0 ? [{ tone: "warn", text: "No files" }] : [],
+  })),
+  dataset_updates: on<DatasetUpdatesOutput>((d) => ({
+    title: `Dataset updates: ${d.dataset}`,
+    facts: present([`${d.start_release} to ${d.end_release}`, count(d.steps.length, "step"), d.file_count > 0 ? sizeSummary(allFiles(d)).split(" · ").slice(0, 2).join(", ") : null]),
+    alerts: d.file_count === 0 ? [{ tone: "warn", text: "No changes" }] : [],
   })),
   cluster_papers: on<ClusterPapersOutput>((d) => {
     const k = d.groups.length;
