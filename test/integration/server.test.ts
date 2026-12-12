@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { UI_FILES } from "../../server/resources/ui-resources.js";
 import { EXPORT_MAX_PAPERS } from "../../server/constants.js";
 import { BRIEF_ENTRIES_CHARS, FULL_ENTRIES_CHARS } from "../../server/services/papers.js";
-import { author, get, paper, post, rec, sha, startHarness, textOf, type Harness, type Route } from "../helpers/harness.js";
+import { FILE_HOST, author, ds, fileLink, fileSizes, get, paper, post, rec, sha, startHarness, textOf, type Harness, type Route } from "../helpers/harness.js";
 
 async function withServer(routes: Route[], run: (h: Harness) => Promise<void>): Promise<void> {
   const h = await startHarness(routes);
@@ -30,7 +30,7 @@ const papers = (from: number, to: number) => Array.from({ length: to - from + 1 
 test("every tool has a view, and every view is served", async () => {
   await withServer([], async h => {
     const { tools } = await h.client.listTools();
-    assert.equal(tools.length, 19);
+    assert.equal(tools.length, 22);
     const { resources } = await h.client.listResources();
     const served = new Set(resources.map(r => r.uri));
     for (const tool of tools) {
@@ -819,4 +819,220 @@ test("cluster_papers groups the papers that cite a paper, without their citing p
     assert.equal(h.calls.filter(c => c.url.pathname.endsWith("/batch")).length, 1, "the embeddings fetched for the citations serve the references too");
     assert.equal(h.calls.filter(c => c.url.pathname === "/graph/v1/paper/DOI:10.1234/cited").length, 1, "the cited paper is looked up once");
   });
+});
+
+// ---------- Datasets ----------
+
+/** Runs with the API key set to this, or with none, and puts back what was there. */
+async function withKey(key: string | undefined, run: () => Promise<void>): Promise<void> {
+  const before = { a: process.env.SEMANTICSCHOLAR_API_KEY, b: process.env.S2_API_KEY };
+  delete process.env.SEMANTICSCHOLAR_API_KEY;
+  delete process.env.S2_API_KEY;
+  if (key) process.env.SEMANTICSCHOLAR_API_KEY = key;
+  try {
+    await run();
+  } finally {
+    if (before.a === undefined) delete process.env.SEMANTICSCHOLAR_API_KEY; else process.env.SEMANTICSCHOLAR_API_KEY = before.a;
+    if (before.b === undefined) delete process.env.S2_API_KEY; else process.env.S2_API_KEY = before.b;
+  }
+}
+
+// Given out of order, as nothing promises the order
+const RELEASES = ["2026-12-01", "2026-11-17", "2026-12-08", "2026-11-24"];
+const releaseList: Route = { name: "releases", match: ds("/release/"), reply: RELEASES };
+const releaseOf = (id: string, names: string[]): Route => ({
+  name: `release ${id}`, match: ds(`/release/${id}`),
+  reply: { release_id: id, README: "Terms of use.\n", datasets: names.map(name => ({ name, description: `Records of ${name}.\n30 files.`, README: `About ${name}.` })) },
+});
+
+test("dataset_list shows a release's datasets and the releases, asking for the list of releases once", async () => {
+  await withServer([releaseList, releaseOf("2026-12-08", ["papers", "tldrs"]), releaseOf("2026-12-01", ["papers"])], async h => {
+    const latest = await call(h, "dataset_list", {});
+    assert.equal(latest.data.release, "2026-12-08");
+    assert.equal(latest.data.latest, "2026-12-08");
+    assert.deepEqual(latest.data.releases, ["2026-12-08", "2026-12-01", "2026-11-24", "2026-11-17"], "the newest first");
+    assert.deepEqual(latest.data.datasets, [
+      { name: "papers", description: "Records of papers. 30 files.", readme: "About papers." },
+      { name: "tldrs", description: "Records of tldrs. 30 files.", readme: "About tldrs." },
+    ]);
+    assert.equal(latest.data.readme, "Terms of use.");
+    assert.match(latest.text, /^## Semantic Scholar datasets: release 2026-12-08 \(the latest\)\n4 releases, from 2026-11-17 to 2026-12-08\./);
+    assert.match(latest.text, /^- \*\*tldrs\*\*: Records of tldrs\. 30 files\.$/m);
+    assert.equal(h.calls.length, 2);
+
+    const older = await call(h, "dataset_list", { release: "2026-12-01" });
+    assert.equal(older.data.release, "2026-12-01");
+    assert.equal(older.data.latest, "2026-12-08");
+    assert.match(older.text, /release 2026-12-01 \(the latest is 2026-12-08\)/);
+    assert.equal(h.calls.length, 3, "the list of releases was not asked for again");
+
+    const between = await call(h, "dataset_list", { release: "2026-12-05" });
+    assert.equal(between.result.isError, true);
+    assert.equal(between.text, "There is no release dated 2026-12-05. The releases on either side are 2026-12-01 and 2026-12-08. dataset_list shows every release.");
+    const wordy = await call(h, "dataset_list", { release: "next tuesday" });
+    assert.match(wordy.text, /A release is named by its date, as YYYY-MM-DD, or "latest"\. "next tuesday" is neither\./);
+    assert.equal(h.calls.length, 3, "a date that is not a release is not sent");
+  });
+});
+
+test("dataset_files gives the files with their sizes, keeps the links out of the text unless asked, and sends the key only to Semantic Scholar", async () => {
+  const files = ["a", "b", "c"].map(part => fileLink(`staging/2026-12-08/tldrs/part-${part}.gz`));
+  const routes: Route[] = [
+    releaseList,
+    { name: "files", match: ds("/release/2026-12-08/dataset/tldrs"), reply: { name: "tldrs", description: "Summaries.\n58M records.", README: "The fields of a record.", files } },
+    fileSizes(path => (path.endsWith("part-a.gz") ? 228_000_000 : 221_000_000)),
+  ];
+  await withKey("test-key", () => withServer(routes, async h => {
+    const { text, data } = await call(h, "dataset_files", { dataset: " TLDRs " });
+    assert.equal(data.release, "2026-12-08", "latest is turned into its date");
+    assert.equal(data.dataset, "tldrs");
+    assert.equal(data.description, "Summaries. 58M records.");
+    assert.deepEqual(data.files.map((f: any) => [f.name, f.bytes]), [["part-a.gz", 228_000_000], ["part-b.gz", 221_000_000], ["part-c.gz", 221_000_000]]);
+    assert.equal(data.files[0].url, files[0]);
+    assert.equal(data.total_bytes, 670_000_000);
+    assert.equal(data.expires_at, "2026-12-19T20:08:37.000Z");
+    assert.match(text, /^## Dataset "tldrs", release 2026-12-08\nSummaries\. 58M records\.\n3 files, 670 MB in all, to download\.\nThe download links work until 2026-12-19 20:08 UTC\./);
+    assert.match(text, /### Documentation \(Semantic Scholar's\)\nThe fields of a record\./);
+    assert.match(text, /^1\. part-a\.gz — 228 MB\n2\. part-b\.gz — 221 MB\n3\. part-c\.gz — 221 MB$/m);
+    assert.doesNotMatch(text, /AWSAccessKeyId|Signature|amazonaws/, "no link is in the text");
+    assert.match(text, /Pass include_links=true to have them in this reply\./);
+
+    // The key goes to Semantic Scholar, and never to the host the files are on
+    const toApi = h.calls.filter(c => c.url.hostname === "api.semanticscholar.org");
+    const toFiles = h.calls.filter(c => c.url.hostname === FILE_HOST);
+    assert.equal(toApi.length, 2);
+    assert.ok(toApi.every(c => c.headers["x-api-key"] === "test-key"));
+    assert.equal(toFiles.length, 3);
+    assert.ok(toFiles.every(c => c.headers["x-api-key"] === undefined && c.headers.Range === "bytes=0-0" && c.method === "GET"));
+
+    const linked = await call(h, "dataset_files", { dataset: "tldrs", include_links: true });
+    for (const url of files) assert.ok(linked.text.includes(`\n   ${url}`), "each link is under its file");
+    assert.doesNotMatch(linked.text, /include_links=true/);
+  }));
+});
+
+test("dataset_files says what is wrong: no key, a refused key, an unknown dataset, sizes that cannot be read", async () => {
+  const refused: Route = { name: "refused", match: ds("/release/2026-12-08/dataset/tldrs"), status: 401, reply: { error: "A valid API key is required" } };
+  await withKey(undefined, () => withServer([releaseList, refused], async h => {
+    const none = await call(h, "dataset_files", { dataset: "tldrs" });
+    assert.equal(none.result.isError, true);
+    assert.match(none.text, /^Download links need a Semantic Scholar API key, and none is set\. Keys are free .*set SEMANTICSCHOLAR_API_KEY.*dataset_list works without a key\.$/);
+  }));
+  await withKey("wrong", () => withServer([releaseList, refused], async h => {
+    const bad = await call(h, "dataset_files", { dataset: "tldrs" });
+    assert.match(bad.text, /^Semantic Scholar refused the API key \(HTTP 401\)\. Download links need a working key: check SEMANTICSCHOLAR_API_KEY\.$/);
+  }));
+
+  const unknown: Route = { name: "unknown", match: ds("/release/2026-12-08/dataset/nonesuch"), status: 404, reply: { error: "No dataset named nonesuch in release 2026-12-08" } };
+  await withKey("test-key", () => withServer([releaseList, unknown, releaseOf("2026-12-08", ["papers", "tldrs"])], async h => {
+    const missing = await call(h, "dataset_files", { dataset: "nonesuch" });
+    assert.equal(missing.result.isError, true);
+    assert.equal(missing.text, "No dataset named nonesuch in release 2026-12-08. Its datasets are: papers, tldrs.");
+    const odd = await call(h, "dataset_files", { dataset: "../release" });
+    assert.match(odd.text, /^"\.\.\/release" is not a dataset name\./);
+    assert.equal(h.calls.length, 3, "a name that could not be one is not sent");
+  }));
+
+  // One file's size cannot be read: the rest are given, and no total is claimed
+  const files = ["a", "b"].map(part => fileLink(`staging/2026-12-08/papers/part-${part}.gz`));
+  const routes: Route[] = [
+    releaseList,
+    { name: "files", match: ds("/release/2026-12-08/dataset/papers"), reply: { name: "papers", description: "Papers.", README: "", files } },
+    { name: "refused size", match: c => c.url.hostname === FILE_HOST && c.url.pathname.endsWith("part-b.gz"), status: 403, reply: "denied" },
+    fileSizes(() => 1_500_000_000),
+  ];
+  await withKey("test-key", () => withServer(routes, async h => {
+    const { text, data } = await call(h, "dataset_files", { dataset: "papers" });
+    assert.deepEqual(data.files.map((f: any) => f.bytes), [1_500_000_000, null]);
+    assert.equal(data.total_bytes, null);
+    assert.equal(data.readme, null);
+    assert.match(text, /2 files; the 1 whose size could be read come to 1\.5 GB, to download\./);
+    assert.match(text, /^1\. part-a\.gz — 1\.5 GB\n2\. part-b\.gz$/m);
+  }));
+});
+
+test("dataset_updates gives the steps between two releases in the order to apply them", async () => {
+  const step = (from: string, to: string, updates: number, deletes: number) => ({
+    from_release: from, to_release: to,
+    update_files: Array.from({ length: updates }, (_, i) => fileLink(`updates/${from}-to-${to}/tldrs/u${i}.gz`)),
+    delete_files: Array.from({ length: deletes }, (_, i) => fileLink(`deletes/${from}-to-${to}/tldrs/d${i}.gz`)),
+  });
+  const diffs = { dataset: "tldrs", start_release: "2026-11-24", end_release: "2026-12-08", diffs: [step("2026-11-24", "2026-12-01", 2, 1), step("2026-12-01", "2026-12-08", 1, 0)] };
+  const routes: Route[] = [
+    releaseList,
+    { name: "diffs", match: ds("/diffs/2026-11-24/to/2026-12-08/tldrs"), reply: diffs },
+    { name: "too old", match: ds("/diffs/2026-11-17/to/2026-12-08/tldrs"), status: 404, reply: { error: "No diffs available for that release." } },
+    fileSizes(path => (path.startsWith("/updates/") ? 40_000_000 : 60_000)),
+  ];
+  await withKey("test-key", () => withServer(routes, async h => {
+    const { text, data } = await call(h, "dataset_updates", { dataset: "tldrs", from_release: "2026-11-24" });
+    assert.equal(data.end_release, "2026-12-08", "to_release is the latest unless given");
+    assert.equal(data.steps.length, 2);
+    assert.deepEqual(data.steps[0].update_files.map((f: any) => [f.name, f.bytes]), [["u0.gz", 40_000_000], ["u1.gz", 40_000_000]]);
+    assert.deepEqual(data.steps[0].delete_files.map((f: any) => [f.name, f.bytes]), [["d0.gz", 60_000]], "each size is on its own file");
+    assert.deepEqual(data.steps[1].delete_files, []);
+    assert.equal(data.file_count, 4);
+    assert.equal(data.total_bytes, 120_060_000);
+    assert.equal(data.expires_at, "2026-12-19T20:08:37.000Z");
+    assert.match(text, /^## Updates to "tldrs" from release 2026-11-24 to 2026-12-08\n2 steps, one per release; 4 files, 120 MB in all\.\nApply the steps in order\./);
+    assert.match(text, /^- 2026-11-24 → 2026-12-01: 2 update files \(80 MB\), 1 delete file \(60 kB\)\n- 2026-12-01 → 2026-12-08: 1 update file \(40 MB\), 0 delete files$/m);
+    assert.doesNotMatch(text, /amazonaws/);
+
+    const linked = await call(h, "dataset_updates", { dataset: "tldrs", from_release: "2026-11-24", to_release: "2026-12-08", include_links: true });
+    assert.match(linked.text, /^1\. \[2026-11-24 → 2026-12-01, update\] u0\.gz — 40 MB\n   https:\/\/ai2-s2ag\.s3\.amazonaws\.com\/updates\//m);
+    assert.match(linked.text, /^3\. \[2026-11-24 → 2026-12-01, delete\] d0\.gz — 60 kB$/m);
+    assert.match(linked.text, /^4\. \[2026-12-01 → 2026-12-08, update\] u0\.gz — 40 MB$/m);
+
+    const asked = h.calls.length;
+    const cases: [Record<string, unknown>, RegExp][] = [
+      [{ dataset: "tldrs", from_release: "latest" }, /from_release is the release your copy is at now, so it cannot be "latest"/],
+      [{ dataset: "tldrs", from_release: "2026-12-08" }, /A copy at release 2026-12-08 is already at release 2026-12-08: there is nothing to apply\./],
+      [{ dataset: "tldrs", from_release: "2026-12-01", to_release: "2026-11-24" }, /from_release must be the earlier of the two: 2026-12-01 is after 2026-11-24\./],
+      [{ dataset: "tldrs", from_release: "2026-11-25" }, /There is no release dated 2026-11-25\. The releases on either side are 2026-11-24 and 2026-12-01\./],
+    ];
+    for (const [args, message] of cases) {
+      const refused = await call(h, "dataset_updates", args);
+      assert.equal(refused.result.isError, true);
+      assert.match(refused.text, message);
+    }
+    assert.equal(h.calls.length, asked, "none of those was sent");
+
+    const old = await call(h, "dataset_updates", { dataset: "tldrs", from_release: "2026-11-17" });
+    assert.equal(old.result.isError, true);
+    assert.match(old.text, /^Semantic Scholar has no updates from that release: it keeps them only from more recent ones\. Start from a later release, or download the whole dataset afresh with dataset_files\.$/);
+  }));
+});
+
+test("a long run of updates keeps its links out of the way and its text short", async () => {
+  // 60 weekly steps of 8 files: 480 links of about 200 characters each
+  const dates = Array.from({ length: 61 }, (_, i) => new Date(Date.UTC(2025, 9, 7) + i * 7 * 86_400_000).toISOString().slice(0, 10));
+  const diffs = {
+    dataset: "papers", start_release: dates[0], end_release: dates[60],
+    diffs: dates.slice(1).map((to, i) => ({
+      from_release: dates[i], to_release: to,
+      update_files: [0, 1, 2, 3].map(n => fileLink(`updates/${dates[i]}-to-${to}/papers/${"u".repeat(60)}${n}.gz`)),
+      delete_files: [0, 1, 2, 3].map(n => fileLink(`deletes/${dates[i]}-to-${to}/papers/${"d".repeat(60)}${n}.gz`)),
+    })),
+  };
+  const routes: Route[] = [
+    { name: "releases", match: ds("/release/"), reply: dates },
+    { name: "diffs", match: ds(`/diffs/${dates[0]}/to/${dates[60]}/papers`), reply: diffs },
+    fileSizes(() => 5_000_000),
+  ];
+  await withKey("test-key", () => withServer(routes, async h => {
+    const plain = await call(h, "dataset_updates", { dataset: "papers", from_release: dates[0] });
+    assert.equal(plain.data.file_count, 480);
+    assert.equal(plain.data.steps.length, 60);
+    assert.ok(plain.text.length < 8000, `the text is ${plain.text.length} characters`);
+    // Sizes are asked for only so many files, the first to be applied; the rest are left unknown and no total is claimed
+    const sized = plain.data.steps.flatMap((s: any) => [...s.update_files, ...s.delete_files]).filter((f: any) => f.bytes != null).length;
+    assert.equal(sized, 240);
+    assert.equal(h.calls.filter(c => c.url.hostname === FILE_HOST).length, 240);
+    assert.equal(plain.data.total_bytes, null);
+    assert.match(plain.text, /60 steps, one per release; 480 files; the 240 whose size could be read come to 1\.2 GB\./);
+
+    const linked = await call(h, "dataset_updates", { dataset: "papers", from_release: dates[0], include_links: true });
+    assert.ok(linked.text.length < LONGEST_TEXT + 6000, `with links the text is ${linked.text.length} characters`);
+    assert.match(linked.text, /This list is too long to give whole: 1–\d+ in full, \d+–\d+ in one line each, and \d+–480 are not listed here\. Every file and its link is in the view/);
+  }));
 });

@@ -20,6 +20,7 @@ import { basename, join } from "node:path";
 import type {
   AuthorBatchOutput, AuthorOutput, AuthorPapersOutput, AuthorSearchOutput, AutocompleteOutput, BulkSearchOutput, CheckReferencesOutput, CheckedReference, CitationOutput,
   ClusterPapersOutput, GroupedPaper, PaperGroup,
+  DatasetFile, DatasetFilesOutput, DatasetListOutput, DatasetUpdatesOutput,
   CitationsOutput, ExportOutput, PaperAuthorsOutput, PaperBatchOutput, PaperDetailOutput, PaperOutput, PaperSearchOutput,
   RecommendationsOutput, SnippetSearchOutput,
 } from "../server/output-types.js";
@@ -246,6 +247,58 @@ const grouped: ClusterPapersOutput = {
   seed_problem: null,
 };
 
+// Made-up datasets. Their links lead nowhere; they stop working a week after the page is made, as real ones do.
+const DAY = 24 * 60 * 60 * 1000;
+const linksEnd = new Date(Date.now() + 7 * DAY).toISOString();
+const dataFile = (folder: string, n: number, bytes: number | null): DatasetFile => {
+  const name = `20261211_000000_${String(n).padStart(5, "0")}_sample_${id(n).slice(4, 12)}.gz`;
+  return { name, url: `https://example.org/preview/${folder}/${name}?Expires=1797710917&Signature=made-up`, bytes };
+};
+const README = `Made-up dataset for the preview
+
+The "sample-summaries" dataset stands in for a real one. A record looks like this:
+
+  corpusid   the paper's number in the corpus (the key)
+  text       a one-sentence summary
+
+LICENSE
+A real dataset names its licence here.
+
+ATTRIBUTION
+A real dataset says here how to cite it.`;
+const datasetFiles: DatasetFilesOutput = {
+  release: "2026-12-08", dataset: "sample-summaries", description: "A made-up dataset of one-sentence summaries. 58M records in 6 200MB files.", readme: README,
+  files: [228, 221, 217, 230, 209, 224].map((mb, n) => dataFile("staging/2026-12-08/sample-summaries", n + 1, mb * 1_000_000 + 524_225)),
+  total_bytes: null, expires_at: linksEnd, fetched_at: new Date().toISOString(),
+};
+datasetFiles.total_bytes = datasetFiles.files.reduce((sum, f) => sum + (f.bytes ?? 0), 0);
+const updateStep = (from: string, to: string, n: number, updates: number[], deletes: number[]) => ({
+  from_release: from, to_release: to,
+  update_files: updates.map((kb, i) => dataFile(`updates/${from}-to-${to}/sample-summaries`, n + i, kb * 1000)),
+  delete_files: deletes.map((kb, i) => dataFile(`deletes/${from}-to-${to}/sample-summaries`, n + 10 + i, kb * 1000)),
+});
+const datasetUpdates: DatasetUpdatesOutput = {
+  dataset: "sample-summaries", start_release: "2026-11-17", end_release: "2026-12-08",
+  steps: [
+    updateStep("2026-11-17", "2026-11-24", 20, [10_900, 11_200, 10_700, 10_800], [15, 16, 14, 17]),
+    updateStep("2026-11-24", "2026-12-01", 40, [], []),
+    updateStep("2026-12-01", "2026-12-08", 60, [810, 790, 820, 805], [150, 160, 155, 156]),
+  ],
+  file_count: 16, total_bytes: null, expires_at: linksEnd, fetched_at: new Date().toISOString(),
+};
+datasetUpdates.total_bytes = datasetUpdates.steps.flatMap(s => [...s.update_files, ...s.delete_files]).reduce((sum, f) => sum + (f.bytes ?? 0), 0);
+const datasetList: DatasetListOutput = {
+  release: "2026-12-08", latest: "2026-12-08",
+  releases: ["2026-12-08", "2026-12-01", "2026-11-24", "2026-11-17", "2026-11-10", "2026-11-03", "2026-10-27"],
+  readme: "Made-up note for the preview.\n\nA real release says here who publishes the datasets and under what terms they may be used.",
+  datasets: [
+    { name: "sample-papers", description: "The core attributes of a made-up paper (title, authors, date). 200M records in 30 1.5GB files.", readme: README },
+    { name: "sample-abstracts", description: "Made-up abstract text, where available. 100M records in 30 1.8GB files.", readme: README },
+    { name: "sample-citations", description: "Instances where the bibliography of one made-up paper mentions another, with what the citation is for and the passage it occurs in. 2.4B records in 30 8.5GB files.", readme: README },
+    { name: "sample-summaries", description: datasetFiles.description, readme: README },
+  ],
+};
+
 const PAGES: Record<string, { view: string; data: object }> = {
   "paper-search": { view: "paper-search", data: search },
   "paper-search-empty": { view: "paper-search", data: { query: "a search that finds nothing", filters: [], page: { total: 0, offset: 0, count: 0, limit: 10, next: null }, papers: [] } satisfies PaperSearchOutput },
@@ -268,6 +321,11 @@ const PAGES: Record<string, { view: string; data: object }> = {
   "cluster-papers": { view: "cluster-papers", data: grouped },
   "cluster-papers-few": { view: "cluster-papers", data: { ...grouped, source: { kind: "ids", label: "5 papers named by ID" }, considered: 5, left_out: 0, placed: 5, groups: [{ ...previewGroups[3], number: 1, size: 5, terms: [], papers: previewGroups[3].papers.slice(0, 5) }], separation: 0, map_kept: 1, without_embedding: [], seed: null } satisfies ClusterPapersOutput },
   "export-papers": { view: "export-papers", data: exported },
+  "dataset-list": { view: "dataset-list", data: datasetList },
+  "dataset-list-older": { view: "dataset-list", data: { ...datasetList, release: "2026-11-10", datasets: datasetList.datasets.slice(0, 3) } satisfies DatasetListOutput },
+  "dataset-files": { view: "dataset-files", data: datasetFiles },
+  "dataset-files-expired": { view: "dataset-files", data: { ...datasetFiles, expires_at: "2026-11-30T14:08:00.000Z", fetched_at: "2026-11-23T14:08:00.000Z", files: datasetFiles.files.map((f, i) => (i > 2 ? { ...f, bytes: null } : f)), total_bytes: null } satisfies DatasetFilesOutput },
+  "dataset-updates": { view: "dataset-updates", data: datasetUpdates },
 };
 
 // A view can also be shown with data saved from a real call:
@@ -303,6 +361,9 @@ const ARGS: Record<string, Record<string, unknown>> = {
   "author-search": { query: "ada example" },
   "snippet-search": { query: snippets.query },
   "cluster-papers": { query: "preview data layout", year: "2017-" },
+  "dataset-files": { dataset: "sample-summaries" },
+  "dataset-files-expired": { dataset: "sample-summaries" },
+  "dataset-updates": { dataset: "sample-summaries", from_release: "2026-11-17" },
 };
 
 // What the views get when they call a tool themselves
@@ -311,6 +372,8 @@ const REPLIES: Record<string, object> = {
   paper_references: citations("references"),
   recommendations_for_paper: recommendations("paper"),
   cluster_papers: { ...grouped, source: { kind: "ids", label: grouped.source.label }, left_out: 0, groups_asked: 4 } satisfies ClusterPapersOutput,
+  dataset_files: datasetFiles,
+  dataset_updates: datasetUpdates,
 };
 
 const json = (value: unknown): string => JSON.stringify(value).replace(/</g, "\\u003c");
@@ -319,6 +382,7 @@ const json = (value: unknown): string => JSON.stringify(value).replace(/</g, "\\
 // #dark, #open or #dark-open: dark theme, and views that start open.
 // #open-press0 also presses the first count that opens a list.
 // #open-group2 shows the second group of the grouped view.
+// #open-act0 presses the first card button that opens something under its card.
 const HOST_SCRIPT = `
   const flags = location.hash.slice(1).split("-");
   const stacked = document.body.classList.contains("stacked");
@@ -344,10 +408,13 @@ const HOST_SCRIPT = `
         send({ method: "ui/notifications/tool-input", params: { arguments: page.args } });
         send({ method: "ui/notifications/tool-result", params: { content: [{ type: "text", text: "preview" }], structuredContent: page.data } });
         // A still picture taken part-way through a transition shows neither state, so stills get none
-        if (flags.some((f) => /^(press|group)\\d+$/.test(f))) frame.contentDocument.head.insertAdjacentHTML("beforeend", "<style>* { transition: none !important; }</style>");
+        if (flags.some((f) => /^(press|group|act)\\d+$/.test(f))) frame.contentDocument.head.insertAdjacentHTML("beforeend", "<style>* { transition: none !important; }</style>");
         // #press0, #press1…: press the view's nth count that opens a list, for a picture of the list open
         const press = flags.find((f) => /^press\\d+$/.test(f));
         if (press) setTimeout(() => frame.contentDocument.querySelectorAll(".badge-button")[Number(press.slice(5))]?.click(), 400);
+        // #act0, #act1…: press the view's nth card button that opens something under the card, such as a dataset's files
+        const act = flags.find((f) => /^act\\d+$/.test(f));
+        if (act) setTimeout(() => frame.contentDocument.querySelectorAll(".card-actions button[aria-expanded]")[Number(act.slice(3))]?.click(), 400);
         // #hover: put the pointer on a dot of the grouped view's map, for a picture of its label
         if (flags.includes("hover")) setTimeout(() => {
           const dots = frame.contentDocument.querySelectorAll(".map-dot");

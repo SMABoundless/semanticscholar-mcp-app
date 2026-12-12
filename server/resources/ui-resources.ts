@@ -12,6 +12,7 @@ export const UI_FILES = [
   "paper-citations", "paper-references", "paper-authors",
   "author-search", "author-get", "author-batch", "author-papers",
   "recommendations-for-paper", "recommendations-from-lists", "snippet-search", "check-references", "cluster-papers", "export-papers",
+  "dataset-list", "dataset-files", "dataset-updates",
 ];
 
 export function registerAllUiResources(server: McpServer): void {

@@ -15,6 +15,8 @@ This is an unofficial app. It is not affiliated with or endorsed by Semantic Sch
 
 - **An embedding of each paper** (SPECTER2), which places papers on like subjects near each other. The app uses it to divide a set of papers into groups of similar ones.
 
+- **The whole corpus as files.** Semantic Scholar publishes its papers, abstracts, citations, authors, summaries, embeddings and open-access full text as datasets for download. The app lists them and hands over the download links; it downloads nothing itself.
+
 It also checks reference lists: give it a bibliography in any citation style and it says which references exist, which differ from the paper they point to, and which it cannot find.
 
 ## Tools
@@ -40,6 +42,9 @@ It also checks reference lists: give it a bibliography in any citation style and
 | `check_references` | Check up to 50 references (identifiers or citations in any style) against Semantic Scholar |
 | `cluster_papers` | Divide up to 500 papers (a search, a list of IDs, the papers citing a paper, or the last results) into groups of similar papers, from Semantic Scholar's SPECTER2 embeddings |
 | `export_papers` | RIS, BibTeX or CSV of the last results, or of papers named by ID |
+| `dataset_list` | The datasets Semantic Scholar publishes for download, and its releases |
+| `dataset_files` | One dataset's documentation, its files with their sizes, and the links to download them |
+| `dataset_updates` | The changes to a dataset between two releases, for bringing a downloaded copy up to date |
 
 All tools are read-only.
 
@@ -68,6 +73,9 @@ Things to know:
 | References check | `check_references` | See which references were found, which need a look and why, and which were not found; check the ones not reached; export the papers found; copy the ones not found |
 | Groups | `cluster_papers` | See the papers on a map and as groups, each with the words that set its titles apart; pick out a group on the map; open a group as cards in order of typical, most cited or newest; ask for more or fewer groups; tick a group and export it |
 | Export | `export_papers` | Download the file or copy its text |
+| Datasets | `dataset_list` | Read what each dataset holds and its documentation, pick a release, open a dataset's files under it, or the changes since an earlier release |
+| Dataset files | `dataset_files` | See each file's size and how long the links work; save a script that downloads every file, save or copy the list of links, or download one file |
+| Dataset updates | `dataset_updates` | See the steps in the order to apply them, each with its files to add or replace and its files to remove; save the script or the links |
 
 Views arrive folded to one labelled line, so a conversation with many results stays readable; press a line to open it. Nothing is fetched in the background: a view asks Semantic Scholar for more only when you press something. A count with a small arrow beside it is a button. Pressing an Influential count fetches up to 1,000 of the newest citing papers and shows the influential ones among them, because Semantic Scholar cannot be asked for influential citations alone. The views carry no Semantic Scholar or Ai2 logo, and say "Unofficial app" in their header.
 
@@ -184,24 +192,35 @@ Groups shade into each other: a paper near the edge of one could as well sit in 
 
 `export_papers` writes RIS (Zotero, EndNote, Mendeley, Covidence, Rayyan), BibTeX or CSV. With no IDs it exports the most recent results, which after a bulk search is the whole batch of up to 1,000, not only the page shown. With IDs it exports those papers, up to 500. A paper that appears twice, by ID or by DOI, is written once. In a view, tick papers on as many pages as you like and press a format.
 
+### Datasets
+
+Semantic Scholar publishes its whole corpus as datasets: `papers`, `abstracts`, `authors`, `citations`, `paper-ids`, `publication-venues`, `tldrs`, `s2orc` (the full text of open-access papers) and the SPECTER embeddings. Each is a set of gzip-compressed files with one JSON record to a line, from 16 MB (`publication-venues`) to several hundred gigabytes. A new release appears about once a week. They are for running your own analysis over everything; to look papers up, the search tools are the way.
+
+- `dataset_list` needs no API key. `dataset_files` and `dataset_updates` do: Semantic Scholar gives download links only to key holders.
+- **The server downloads nothing.** It asks for the links, and reads each file's size by asking the link for its first byte. The files come down only when you press a link or run the script.
+- **The links are signed and last about a week.** Anyone holding one can download that file until then, so they are kept out of the text the model reads unless `include_links` is set; the view has them. A view opened after its links have stopped working says so and offers to fetch new ones.
+- **The download script** is a POSIX shell script that fetches the files one after another with `curl` into a folder named for the dataset and release. Run again, it skips the files already there and picks up a broken download where it stopped. On Windows, run it in WSL or Git Bash, or give the list of links to a download manager.
+- **Updates** come as one step for each release between the two. In each step, first add the records in the update files, putting each in place of any record with the same key; then remove the records named in the delete files. Semantic Scholar keeps updates only from fairly recent releases; for an older copy, download the dataset afresh.
+- Sizes are read for the first 240 files of a reply, within 8 seconds; a long run of updates lists the rest without a size.
+
 ### Long lists
 
 A tool's reply has two halves: text for the model to read, and data for the view. The view always gets every entry. The text is kept to a length a model can read, about 50,000 characters at most: the first entries are written out in full, the next in one line each (title, year, first author, citation count, ID), and the rest are counted, with a note at the top saying which is which and how to read more. An ordinary page comes whole; this applies when hundreds are asked for at once, as with 400 citations and their citing passages, 1,000 bulk results, or 500 recommendations. Counts given above a list, such as how many citations fall under each intent, always cover every entry fetched.
 
 ### What the server keeps
 
-Nothing is written to disk. While it runs, the server holds in memory the last list of results (for "export those"), up to 2,000 papers it has shown (so papers ticked on several pages can be exported without asking again) and up to 3,000 embeddings (so the same papers can be grouped again without asking). All are gone when the server stops.
+Nothing is written to disk. While it runs, the server holds in memory the last list of results (for "export those"), up to 2,000 papers it has shown (so papers ticked on several pages can be exported without asking again) and up to 3,000 embeddings (so the same papers can be grouped again without asking). The dates of the dataset releases are kept for an hour. Download links are not kept. All are gone when the server stops.
 
 ### Other services contacted
 
-Only `api.semanticscholar.org`. The views load nothing from the network: fonts are built in. Links you press open in your browser.
+`api.semanticscholar.org`, and for `dataset_files` and `dataset_updates` the host the download links point to (at present `ai2-s2ag.s3.amazonaws.com`), which is asked for the first byte of each file so that its size can be shown. Your API key is sent only to `api.semanticscholar.org`. The views load nothing from the network: fonts are built in. Links you press open in your browser.
 
 ## Development
 
 ```bash
 npm test             # offline: unit tests, and end-to-end tests with Semantic Scholar replaced by canned replies
 npm run build        # type-checks the views against the server's output types, then builds everything
-npm run test:live    # every tool against the real API; needs the network and a key, makes about 65 requests
+npm run test:live    # every tool against the real API; needs the network and a key, makes about 70 requests
 npm run preview      # writes dist/preview/*.html: each view with made-up data, to open in a browser
 ```
 
@@ -227,6 +246,7 @@ The preview pages check layout and colour only. Links, the clipboard, downloads 
 - A PubMed Central ID is taken as its number, without "PMC".
 - The plain `embedding` field gives the older SPECTER vector; SPECTER2 is `embedding.specter_v2`. Embeddings come with relevance search, single papers and batches, and are refused on bulk search, citations and recommendations. Each is about 15 kB, so they are asked for 250 papers at a time.
 - A reference Semantic Scholar could not match to a paper has a title and no ID.
+- The Datasets API answers "latest" in place of a release date, but its reply for a dataset's files does not say which release that was, so the server turns "latest" into a date first. A date that is not a release is refused; the server answers with the releases on either side. Download links cannot be asked for their size with HEAD (they are signed for GET only), so the first byte is asked for.
 - The citing passages of one citation are often the same passage at growing lengths; the longest is kept.
 
 ## License
