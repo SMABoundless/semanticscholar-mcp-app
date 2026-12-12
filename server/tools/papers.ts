@@ -21,7 +21,7 @@ export const PaperIdSchema = z.string().trim().min(1).describe(
 );
 
 // The filters the relevance search and the bulk search share
-const FILTERS = {
+export const FILTERS = {
   year: z.string().trim().optional().describe('Publication year or range: "2019", "2016-2020", "2010-" (2010 on) or "-2015" (up to 2015)'),
   publication_date: z.string().trim().optional().describe('Publication date range as start:end, each YYYY-MM-DD, YYYY-MM or YYYY; either end may be left out, e.g. "2019-03-05:2020-06", "2019-03:" or ":2020"'),
   venue: z.string().trim().optional().describe('Venue names, comma-separated, e.g. "Nature,Radiology" or "ACL". Semantic Scholar also knows ISO4 abbreviations such as "N. Engl. J. Med."'),
@@ -31,9 +31,9 @@ const FILTERS = {
   min_citation_count: z.number().int().min(0).optional().describe("Only papers cited at least this many times"),
 };
 
-type Filters = { year?: string; publication_date?: string; venue?: string; fields_of_study?: string; publication_types?: string; open_access_pdf: boolean; min_citation_count?: number };
+export type Filters = { year?: string; publication_date?: string; venue?: string; fields_of_study?: string; publication_types?: string; open_access_pdf: boolean; min_citation_count?: number };
 
-function filterParams(f: Filters): Record<string, string | number | boolean | undefined> {
+export function filterParams(f: Filters): Record<string, string | number | boolean | undefined> {
   return {
     year: f.year,
     publicationDateOrYear: f.publication_date,
@@ -46,13 +46,13 @@ function filterParams(f: Filters): Record<string, string | number | boolean | un
   };
 }
 
-const notesOf = (f: Filters) =>
+export const notesOf = (f: Filters) =>
   filterNotes([
     ["Year", f.year], ["Published", f.publication_date], ["Venue", f.venue], ["Field", f.fields_of_study], ["Type", f.publication_types],
     ["Open-access PDF only", f.open_access_pdf], ["Cited at least", f.min_citation_count],
   ]);
 
-const FILTER_ARGS = `  - year (string, optional): "2019", "2016-2020", "2010-" or "-2015"
+export const FILTER_ARGS = `  - year (string, optional): "2019", "2016-2020", "2010-" or "-2015"
   - publication_date (string, optional): a date range start:end, e.g. "2019-03-05:2020-06"
   - venue (string, optional): venue names, comma-separated
   - fields_of_study (string, optional): e.g. "Medicine,Biology"

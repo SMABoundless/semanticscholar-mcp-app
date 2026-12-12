@@ -44,6 +44,8 @@ export interface S2Paper {
   citationStyles?: { bibtex?: string | null } | null;
   textAvailability?: string | null;
   matchScore?: number | null;
+  /** Present only when asked for by name */
+  embedding?: { model?: string | null; vector?: number[] | null } | null;
 }
 
 export interface S2Edge {

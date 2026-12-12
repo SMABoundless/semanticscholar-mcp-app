@@ -5,6 +5,7 @@
 
 import type {
   AuthorBatchOutput, AuthorOutput, AuthorPapersOutput, AuthorSearchOutput, AutocompleteOutput, BulkSearchOutput, CheckReferencesOutput, CitationsOutput,
+  ClusterPapersOutput,
   ExportOutput, OffsetPage, PaperAuthorsOutput, PaperBatchOutput, PaperDetailOutput, PaperSearchOutput, RecommendationsOutput,
   SnippetSearchOutput,
 } from "../../../server/output-types";
@@ -127,6 +128,17 @@ const SUMMARIES: Record<string, (data: unknown, args: Args) => ViewSummary> = {
     facts: d.count > 0 ? [count(d.count, "passage"), `from ${count(d.groups.length, "paper")}`] : [],
     alerts: d.count > 0 ? [] : [NOTHING],
   })),
+  cluster_papers: on<ClusterPapersOutput>((d) => {
+    const k = d.groups.length;
+    return {
+      title: `Grouped: ${shorten(d.source.label)}`,
+      facts: present([
+        k > 1 ? `${count(d.placed, "paper")} in ${k} groups` : d.considered > 0 ? count(d.considered, "paper") : null,
+        d.without_embedding.length > 0 && k > 1 ? `${num(d.without_embedding.length)} not placed` : null,
+      ]),
+      alerts: d.considered === 0 ? [NOTHING] : k <= 1 ? [{ tone: "warn", text: "Too few to group" }] : [],
+    };
+  }),
   check_references: on<CheckReferencesOutput>((d) => {
     const s = d.summary;
     return {

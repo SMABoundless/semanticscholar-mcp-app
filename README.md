@@ -13,6 +13,8 @@ This is an unofficial app. It is not affiliated with or endorsed by Semantic Sch
 - **Recommendations.** Papers like one paper, or steered by a list of papers to resemble and a list to avoid.
 - **A one-sentence summary** (TLDR) of most papers, written by Semantic Scholar's model.
 
+- **An embedding of each paper** (SPECTER2), which places papers on like subjects near each other. The app uses it to divide a set of papers into groups of similar ones.
+
 It also checks reference lists: give it a bibliography in any citation style and it says which references exist, which differ from the paper they point to, and which it cannot find.
 
 ## Tools
@@ -36,6 +38,7 @@ It also checks reference lists: give it a bibliography in any citation style and
 | `recommendations_from_lists` | Papers like a list of examples and unlike a second list |
 | `snippet_search` | Passages from inside papers that answer a question |
 | `check_references` | Check up to 50 references (identifiers or citations in any style) against Semantic Scholar |
+| `cluster_papers` | Divide up to 500 papers (a search, a list of IDs, the papers citing a paper, or the last results) into groups of similar papers, from Semantic Scholar's SPECTER2 embeddings |
 | `export_papers` | RIS, BibTeX or CSV of the last results, or of papers named by ID |
 
 All tools are read-only.
@@ -63,6 +66,7 @@ Things to know:
 | Authors | the author tools, `paper_authors` | Compare profiles, open a profile's papers, copy IDs |
 | Titles | `paper_autocomplete` | Open a suggestion |
 | References check | `check_references` | See which references were found, which need a look and why, and which were not found; check the ones not reached; export the papers found; copy the ones not found |
+| Groups | `cluster_papers` | See the papers on a map and as groups, each with the words that set its titles apart; pick out a group on the map; open a group as cards in order of typical, most cited or newest; ask for more or fewer groups; tick a group and export it |
 | Export | `export_papers` | Download the file or copy its text |
 
 Views arrive folded to one labelled line, so a conversation with many results stays readable; press a line to open it. Nothing is fetched in the background: a view asks Semantic Scholar for more only when you press something. A count with a small arrow beside it is a button. Pressing an Influential count fetches up to 1,000 of the newest citing papers and shows the influential ones among them, because Semantic Scholar cannot be asked for influential citations alone. The views carry no Semantic Scholar or Ai2 logo, and say "Unofficial app" in their header.
@@ -163,13 +167,26 @@ A setting the app cannot use is ignored, and the server says so in its log when 
 
 The papers found are held for export, so "export those" after a check gives a clean RIS or BibTeX file of the list.
 
+### Grouping papers by similarity
+
+`cluster_papers` divides a set of papers into groups of similar papers, to show what a literature is made of. It groups one of these: the top results of a search (`query`, with the usual filters), the papers named (`paper_ids`), the papers that cite a paper (`citations_of`, the newest first) or that it cites (`references_of`), or, with none of those, the most recent list of papers any tool returned. It takes 200 papers unless told otherwise and 500 at most.
+
+- **Where the likeness comes from.** Semantic Scholar supplies a SPECTER2 embedding for most papers: a vector made from the title and abstract by a model trained on which papers cite which. A paper without one (a few in a hundred) cannot be placed and is listed apart.
+- **Where the groups come from.** The app works them out from those vectors by Ward's method. They are not Semantic Scholar's. Nothing is random, so the same papers always give the same groups.
+- **How many groups.** Unless `groups` says (2 to 12), the app chooses between 3 and 10, fewer for small sets: the finest division that separates the papers nearly as well as the best one in that range. The view has buttons for more and fewer.
+- **What a group is called.** Each group shows the words and phrases that are common in its titles and rare in the others'. They are a hint, not a name; the group's most typical papers, those nearest its middle, say more.
+- **The map.** Each paper is a dot. Several hundred dimensions do not fit in two, and the view says what share of the papers' differences the map keeps (often about 15%). It is drawn from the side that sets the groups furthest apart, so close dots are usually alike, but not always. One group at a time is picked out in colour.
+- **A paper to compare with.** With `seed_paper_id`, every paper and group carries its likeness to that paper (the cosine of the two vectors), and the map marks where it falls.
+
+Groups shade into each other: a paper near the edge of one could as well sit in the next. Fewer than 8 papers are not divided.
+
 ### Exporting
 
 `export_papers` writes RIS (Zotero, EndNote, Mendeley, Covidence, Rayyan), BibTeX or CSV. With no IDs it exports the most recent results, which after a bulk search is the whole batch of up to 1,000, not only the page shown. With IDs it exports those papers, up to 500. A paper that appears twice, by ID or by DOI, is written once. In a view, tick papers on as many pages as you like and press a format.
 
 ### What the server keeps
 
-Nothing is written to disk. While it runs, the server holds in memory the last list of results (for "export those") and up to 2,000 papers it has shown (so papers ticked on several pages can be exported without asking again). All are gone when the server stops.
+Nothing is written to disk. While it runs, the server holds in memory the last list of results (for "export those"), up to 2,000 papers it has shown (so papers ticked on several pages can be exported without asking again) and up to 3,000 embeddings (so the same papers can be grouped again without asking). All are gone when the server stops.
 
 ### Other services contacted
 
@@ -180,11 +197,13 @@ Only `api.semanticscholar.org`. The views load nothing from the network: fonts a
 ```bash
 npm test             # offline: unit tests, and end-to-end tests with Semantic Scholar replaced by canned replies
 npm run build        # type-checks the views against the server's output types, then builds everything
-npm run test:live    # every tool against the real API; needs the network and a key, makes about 60 requests
+npm run test:live    # every tool against the real API; needs the network and a key, makes about 65 requests
 npm run preview      # writes dist/preview/*.html: each view with made-up data, to open in a browser
 ```
 
-`test/contrast.test.ts` checks every text and background colour pairing in both themes against WCAG AA.
+`npm run preview -- --with cluster-papers=/path/to/result.json` adds a page that shows a view with the structured data saved from a real call.
+
+`test/contrast.test.ts` checks every text and background colour pairing in both themes against WCAG AA, and the dots of the map against the 3:1 that marks need.
 
 The preview pages check layout and colour only. Links, the clipboard, downloads and tool calls from a view go through the host, so test those in Claude Desktop.
 
@@ -202,6 +221,7 @@ The preview pages check layout and colour only. Links, the clipboard, downloads 
 - Passage search accepts only `snippet.*` fields; its papers are identified by corpus ID.
 - Title match answers "not found" (HTTP 404) when no title is close enough, and for a title with a typing error or a whole citation; search finds nothing for a whole citation either.
 - A PubMed Central ID is taken as its number, without "PMC".
+- The plain `embedding` field gives the older SPECTER vector; SPECTER2 is `embedding.specter_v2`. Embeddings come with relevance search, single papers and batches, and are refused on bulk search, citations and recommendations. Each is about 15 kB, so they are asked for 250 papers at a time.
 - A reference Semantic Scholar could not match to a paper has a title and no ID.
 - The citing passages of one citation are often the same passage at growing lengths; the longest is kept.
 

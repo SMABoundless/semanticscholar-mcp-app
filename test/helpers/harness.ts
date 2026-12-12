@@ -12,6 +12,7 @@ import { clearStore } from "../../server/services/store.js";
 import { clearBulkBatch } from "../../server/tools/papers.js";
 import { clearCitationHeaders } from "../../server/tools/citations.js";
 import { referenceCheck } from "../../server/tools/references.js";
+import { clearVectors } from "../../server/tools/clusters.js";
 
 export interface Call {
   method: string;
@@ -54,6 +55,7 @@ export async function startHarness(routes: Route[]): Promise<Harness> {
   clearStore();
   clearBulkBatch();
   clearCitationHeaders();
+  clearVectors();
 
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(typeof input === "string" || input instanceof URL ? input.toString() : input.url);

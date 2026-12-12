@@ -194,3 +194,27 @@ test("check_references: real, altered and invented references", async () => {
   assert.deepEqual(got.slice(8), [["matched", "arxiv"], ["matched", "pmcid"]]);
   assert.equal(out.summary.total, 10);
 });
+
+test("cluster_papers: a search grouped by SPECTER2 embeddings, then regrouped", async () => {
+  const out = await call("cluster_papers", { query: "citation intent classification", limit: 100, seed_paper_id: SCAFFOLDS });
+  assert.equal(out.source.kind, "search");
+  assert.ok(out.placed >= 80, `${out.placed} of 100 papers have an embedding`);
+  assert.ok(out.groups.length >= 3 && out.groups.length <= 10, `${out.groups.length} groups`);
+  assert.equal(out.groups.reduce((sum: number, g: any) => sum + g.size, 0), out.placed);
+  assert.ok(out.groups.every((g: any, i: number) => i === 0 || g.size <= out.groups[i - 1].size), "largest group first");
+  assert.ok(out.groups.some((g: any) => g.terms.length > 0), "some group has telling title words");
+  assert.ok(out.map_kept > 0 && out.map_kept < 1);
+  assert.equal(out.seed.id, SCAFFOLDS);
+  const likeness = out.groups.flatMap((g: any) => g.papers.map((m: any) => m.seed_similarity));
+  assert.ok(likeness.every((s: number) => s > 0 && s <= 1.0001));
+  // The same papers into three groups, by ID: nothing new is needed from Semantic Scholar
+  const ids = out.groups.flatMap((g: any) => g.papers.map((m: any) => m.paper.id));
+  const again = await call("cluster_papers", { paper_ids: ids, groups: 3 });
+  assert.equal(again.groups.length, 3);
+  assert.equal(again.placed, out.placed);
+  // The papers citing a paper, fetched without their passages
+  const citing = await call("cluster_papers", { citations_of: SCAFFOLDS, limit: 60 });
+  assert.equal(citing.source.kind, "citations");
+  assert.match(citing.source.label, /^Papers citing “Structural Scaffolds/);
+  assert.ok(citing.placed >= 40 && citing.left_out > 0, `${citing.placed} placed, ${citing.left_out} left out`);
+});

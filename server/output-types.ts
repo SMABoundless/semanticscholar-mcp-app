@@ -291,3 +291,60 @@ export interface CheckReferencesOutput {
     errors: number;
   };
 }
+
+/** One paper in a group: where it sits on the map and how typical of its group it is. */
+export interface GroupedPaper {
+  paper: PaperOutput;
+  /** Place on the flat map, each from -1 to 1 */
+  x: number;
+  y: number;
+  /** How close the paper is to the middle of its group: the cosine of the two vectors, 1 at the middle */
+  centrality: number;
+  /** How alike the paper and the seed paper are (cosine); null when no seed was given */
+  seed_similarity: number | null;
+}
+
+export interface PaperGroup {
+  /** 1 for the largest group, then by size */
+  number: number;
+  size: number;
+  /** Words and phrases that set this group's titles apart from the others'. May be empty. */
+  terms: string[];
+  /** The fields of study most of its papers carry, with how many papers carry each */
+  fields: { name: string; count: number }[];
+  year_from: number | null;
+  year_to: number | null;
+  year_median: number | null;
+  /** The middle of the group on the map */
+  x: number;
+  y: number;
+  /** The mean of its papers' likeness to the seed paper; null when no seed was given */
+  seed_similarity: number | null;
+  /** The most typical paper first */
+  papers: GroupedPaper[];
+}
+
+export interface ClusterPapersOutput {
+  /** What was grouped: a search, papers named by ID, the papers citing or cited by a paper, or the most recent results */
+  source: { kind: "search" | "ids" | "citations" | "references" | "last_results" | "none"; label: string };
+  /** Papers gathered, with or without an embedding */
+  considered: number;
+  /** Papers held or matching beyond those gathered; 0 when all were taken */
+  left_out: number;
+  /** Papers placed in groups */
+  placed: number;
+  groups: PaperGroup[];
+  /** The number of groups asked for; null when it was chosen here */
+  groups_asked: number | null;
+  /** The silhouette of the grouping, -1 to 1: near 0 the groups run into each other */
+  separation: number;
+  /** The share of the papers' differences the flat map keeps, 0 to 1 */
+  map_kept: number;
+  /** Papers Semantic Scholar has no embedding for, so they could not be placed */
+  without_embedding: PaperOutput[];
+  not_found: string[];
+  /** The paper the others are compared with, when one was given */
+  seed: { id: string; title: string; year: number | null; url: string; x: number; y: number; nearest_group: number; in_set: boolean } | null;
+  /** Why the seed paper could not be used, when it could not */
+  seed_problem: string | null;
+}

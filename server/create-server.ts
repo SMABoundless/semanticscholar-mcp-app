@@ -7,6 +7,7 @@ import { registerRecommendationTools } from "./tools/recommendations.js";
 import { registerSnippetTools } from "./tools/snippets.js";
 import { registerExportTools } from "./tools/export.js";
 import { registerReferenceTools } from "./tools/references.js";
+import { registerClusterTools } from "./tools/clusters.js";
 import { registerAllUiResources } from "./resources/ui-resources.js";
 
 /** Builds a server with every tool and view registered. Used by both transports and by the tests. */
@@ -18,6 +19,7 @@ export function createServer(): McpServer {
   registerRecommendationTools(server);
   registerSnippetTools(server);
   registerReferenceTools(server);
+  registerClusterTools(server);
   registerExportTools(server);
   registerAllUiResources(server);
   return server;

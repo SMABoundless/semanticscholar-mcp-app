@@ -24,7 +24,7 @@ export function clearCitationHeaders(): void {
 }
 
 /** The paper whose citations are listed: from memory when it has been shown, otherwise fetched. */
-async function headerOf(id: string): Promise<Header> {
+export async function headerOf(id: string): Promise<Header> {
   const cached = headers.get(id);
   if (cached) return cached;
   const held = seenPaper(id);

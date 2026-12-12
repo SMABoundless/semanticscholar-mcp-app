@@ -26,7 +26,7 @@ const papers = (from: number, to: number) => Array.from({ length: to - from + 1 
 test("every tool has a view, and every view is served", async () => {
   await withServer([], async h => {
     const { tools } = await h.client.listTools();
-    assert.equal(tools.length, 18);
+    assert.equal(tools.length, 19);
     const { resources } = await h.client.listResources();
     const served = new Set(resources.map(r => r.uri));
     for (const tool of tools) {
@@ -473,5 +473,242 @@ test("check_references takes at most 50 references", async () => {
     const { result } = await call(h, "check_references", { references: Array.from({ length: 51 }, (_, i) => `10.1234/example.${i}`) });
     assert.equal(result.isError, true);
     assert.equal(h.calls.length, 0);
+  });
+});
+
+// ---------- cluster_papers ----------
+
+/** An embedding in one of three clouds: cloud c points along axis c of eight, with a small wobble. */
+const vectorIn = (cloud: number, n: number): number[] => Array.from({ length: 8 }, (_, d) => (d === cloud ? 1 : 0) + 0.08 * Math.sin((n * 8 + d) * 12.9898));
+/** Papers 1 to `count`, dealt into three clouds in turn; the title says which. */
+const embedded = (count: number, from = 1) =>
+  Array.from({ length: count }, (_, i) => {
+    const n = from + i;
+    const cloud = n % 3;
+    return paper(n, { title: `${["Coral reef bleaching", "Protein folding prediction", "Medieval trade routes"][cloud]} study ${n}`, embedding: { model: "specter_v2", vector: vectorIn(cloud, n) } });
+  });
+const vectorsOnly = (ids: string[], known: ReturnType<typeof embedded>) =>
+  ids.map(id => {
+    const found = known.find(p => p.paperId === id);
+    return found ? { paperId: id, embedding: found.embedding } : null;
+  });
+
+test("cluster_papers groups the top results of a search, and regroups them without asking again", async () => {
+  const found = embedded(30);
+  const routes: Route[] = [
+    { name: "search with embeddings", match: get("/paper/search", { query: "mixed bag", year: "2020-", fields: /embedding\.specter_v2/, limit: "30", offset: "0" }), reply: { total: 480, offset: 0, next: 30, data: found } },
+  ];
+  await withServer(routes, async h => {
+    const { text, data } = await call(h, "cluster_papers", { query: "mixed bag", year: "2020-", limit: 30 });
+    assert.equal(h.calls.length, 1, "the search brings the embeddings, so nothing else is asked for");
+    assert.deepEqual(data.source, { kind: "search", label: "Search: “mixed bag” · Year: 2020-" });
+    assert.equal(data.placed, 30);
+    assert.equal(data.considered, 30);
+    assert.equal(data.left_out, 450);
+    assert.equal(data.groups.length, 3);
+    assert.equal(data.groups_asked, null);
+    assert.deepEqual(data.groups.map((g: any) => g.size), [10, 10, 10]);
+    for (const g of data.groups) {
+      const kinds = new Set(g.papers.map((m: any) => m.paper.title.replace(/ study \d+$/, "")));
+      assert.equal(kinds.size, 1, `group ${g.number} holds one kind of paper`);
+      assert.ok(g.terms.length > 0 && g.terms.length <= 4);
+      assert.ok(g.papers.every((m: any, i: number) => i === 0 || m.centrality <= g.papers[i - 1].centrality), "the most typical paper first");
+      assert.deepEqual(g.fields, [{ name: "Computer Science", count: 10 }]);
+      assert.ok(g.year_from <= g.year_median && g.year_median <= g.year_to);
+    }
+    const coral = data.groups.find((g: any) => g.papers[0].paper.title.startsWith("Coral"));
+    assert.ok(coral.terms.some((t: string) => /coral|reef|bleaching/.test(t)), `terms: ${coral.terms}`);
+    assert.ok(data.separation > 0.5 && data.map_kept > 0.5);
+    assert.equal(data.seed, null);
+    assert.match(text, /30 papers in 3 groups, by SPECTER2 embeddings\. The number of groups was chosen here/);
+    assert.match(text, /Only the first 30 were taken; 450 more match the search/);
+    assert.match(text, /### Group 1: 10 papers · title words: /);
+    assert.match(text, /Most typical:\n- .+ study \d+ \(20\d\d\) — Ada Example\d+, Ben Sample — cited \d+ — ID: `0{38}\d\d`/);
+    assert.match(text, /…and 5 more \(pass detail_group=1 to list them all\)/);
+
+    // The view asks again with the papers' IDs: everything is already held
+    const ids = data.groups.flatMap((g: any) => g.papers.map((m: any) => m.paper.id));
+    const again = await call(h, "cluster_papers", { paper_ids: ids, groups: 2, label: data.source.label, detail_group: 2 });
+    assert.equal(h.calls.length, 1, "regrouping the same papers makes no request");
+    assert.equal(again.data.groups.length, 2);
+    assert.equal(again.data.groups_asked, 2);
+    assert.deepEqual(again.data.groups.map((g: any) => g.size), [20, 10]);
+    assert.deepEqual(again.data.source, { kind: "ids", label: "Search: “mixed bag” · Year: 2020-" });
+    assert.match(again.text, /The number of groups was asked for\./);
+    assert.match(again.text, /### Group 2: 10 papers[^\n]*\n[^\n]*\nEvery paper, the most typical first:\n(- .+\n){9}- /);
+
+    // The papers grouped are the ones "export those" now means
+    const exported = await call(h, "export_papers", { format: "csv", include_file: false });
+    assert.equal(exported.data.records, 30);
+  });
+});
+
+test("cluster_papers pages through a search a hundred at a time", async () => {
+  const all = embedded(130);
+  const routes: Route[] = [
+    { name: "first page", match: get("/paper/search", { query: "long", limit: "100", offset: "0" }), reply: { total: 130, offset: 0, next: 100, data: all.slice(0, 100) } },
+    { name: "second page", match: get("/paper/search", { query: "long", limit: "50", offset: "100" }), reply: { total: 130, offset: 100, data: all.slice(100) } },
+  ];
+  await withServer(routes, async h => {
+    const { data } = await call(h, "cluster_papers", { query: "long", limit: 150 });
+    assert.equal(h.calls.length, 2);
+    assert.equal(data.placed, 130);
+    assert.equal(data.left_out, 0);
+    assert.equal(data.groups.length, 3);
+  });
+});
+
+test("cluster_papers groups the most recent results, fetching only their embeddings", async () => {
+  const found = embedded(20);
+  const plain = found.map(({ embedding: _embedding, ...rest }) => rest);
+  const routes: Route[] = [
+    { name: "search", match: get("/paper/search", { query: "earlier", fields: /^(?!.*embedding)/ }), reply: { total: 20, offset: 0, data: plain } },
+    {
+      name: "embeddings", match: post("/paper/batch", body => (body.ids as string[]).length === 20),
+      // Two papers have no embedding, and one is not answered for at all
+      reply: (c: any) => vectorsOnly(c.body.ids, found).map((v, i) => (i === 4 ? { paperId: v!.paperId, embedding: null } : i === 9 ? { paperId: v!.paperId } : i === 14 ? null : v)),
+    },
+  ];
+  await withServer(routes, async h => {
+    await call(h, "paper_search", { query: "earlier", limit: 20 });
+    const { text, data } = await call(h, "cluster_papers", { label: "Papers from the earlier search" });
+    const batch = h.calls[1];
+    assert.equal(batch.url.searchParams.get("fields"), "paperId,embedding.specter_v2", "only the embeddings are asked for");
+    assert.deepEqual(data.source, { kind: "last_results", label: "Papers from the earlier search" });
+    assert.equal(data.considered, 20);
+    assert.equal(data.placed, 17);
+    assert.deepEqual(data.without_embedding.map((p: any) => p.id), [sha(5), sha(10), sha(15)]);
+    assert.equal(data.groups.reduce((sum: number, g: any) => sum + g.size, 0), 17);
+    assert.match(text, /3 papers have no embedding and are not placed: “Medieval trade routes study 5”, “Protein folding prediction study 10”, “Coral reef bleaching study 15”/);
+
+    // A second look asks for nothing: what Semantic Scholar lacks is remembered too
+    await call(h, "cluster_papers", { groups: 3 });
+    assert.equal(h.calls.length, 2);
+  });
+});
+
+test("cluster_papers takes the first of a long list of recent results and says how many it left", async () => {
+  const found = embedded(40);
+  const routes: Route[] = [
+    { name: "search", match: get("/paper/search", { query: "many" }), reply: { total: 40, offset: 0, data: found } },
+    { name: "embeddings", match: post("/paper/batch"), reply: (c: any) => vectorsOnly(c.body.ids, found) },
+  ];
+  await withServer(routes, async h => {
+    await call(h, "paper_search", { query: "many", limit: 40 });
+    const { text, data } = await call(h, "cluster_papers", { limit: 12 });
+    assert.equal((h.calls[1].body!.ids as string[]).length, 12);
+    assert.equal(data.considered, 12);
+    assert.equal(data.left_out, 28);
+    assert.match(text, /Only the first 12 were taken; 28 more are held\. Pass limit/);
+  });
+});
+
+test("cluster_papers compares the papers with a seed paper", async () => {
+  const found = embedded(24);
+  const seedVector = vectorIn(1, 999);
+  const routes: Route[] = [
+    { name: "papers", match: post("/paper/batch", body => !String((body as any).fields).includes("embedding")), reply: (c: any) => (c.url.searchParams.get("fields").startsWith("paperId,embedding") ? vectorsOnly(c.body.ids, found) : c.body.ids.map((id: string) => found.find(p => p.paperId === id) ?? null)) },
+    { name: "seed", match: get("/paper/DOI:10.5555/seed", { fields: /embedding\.specter_v2/ }), reply: { paperId: sha(999), title: "The seed paper", year: 2019, url: "https://www.semanticscholar.org/paper/seed", embedding: { model: "specter_v2", vector: seedVector } } },
+    { name: "unknown seed", match: get("/paper/DOI:10.5555/nowhere"), reply: { error: "Paper not found" }, status: 404 },
+    { name: "seed without embedding", match: get(`/paper/${sha(998)}`), reply: { paperId: sha(998), title: "A paper with no vector", year: 2001, embedding: null } },
+  ];
+  await withServer(routes, async h => {
+    const ids = found.map(p => p.paperId as string);
+    const { text, data } = await call(h, "cluster_papers", { paper_ids: [...ids, "DOI:10.9999/unknown"], seed_paper_id: "https://doi.org/10.5555/seed" });
+    assert.equal(data.source.kind, "ids");
+    assert.equal(data.source.label, "24 papers named by ID");
+    assert.deepEqual(data.not_found, ["DOI:10.9999/unknown"]);
+    assert.equal(data.groups.length, 3);
+    const protein = data.groups.find((g: any) => g.papers[0].paper.title.startsWith("Protein"));
+    assert.deepEqual({ ...data.seed, x: 0, y: 0 }, { id: sha(999), title: "The seed paper", year: 2019, url: "https://www.semanticscholar.org/paper/seed", x: 0, y: 0, nearest_group: protein.number, in_set: false });
+    assert.ok(Math.abs(data.seed.x - protein.x) < 0.2 && Math.abs(data.seed.y - protein.y) < 0.2, "the seed lands in its group on the map");
+    for (const g of data.groups) {
+      assert.ok(g === protein ? g.seed_similarity > 0.95 : g.seed_similarity < 0.3, `group ${g.number}: ${g.seed_similarity}`);
+      assert.ok(g.papers.every((m: any) => typeof m.seed_similarity === "number"));
+    }
+    assert.match(text, /Compared with “The seed paper” \(2019\): it falls nearest group \d\. Likeness is the cosine/);
+    assert.match(text, /mean likeness to the seed 0\.\d\d/);
+    assert.match(text, /Not known to Semantic Scholar: DOI:10\.9999\/unknown/);
+
+    // A seed among the papers is found without asking
+    const before = h.calls.length;
+    const inside = await call(h, "cluster_papers", { paper_ids: ids, seed_paper_id: ids[0] });
+    assert.equal(h.calls.length, before);
+    assert.equal(inside.data.seed.in_set, true);
+    assert.equal(inside.data.seed.title, found[0].title);
+
+    // A seed that cannot be used is said, and the grouping still comes back
+    const unknown = await call(h, "cluster_papers", { paper_ids: ids, seed_paper_id: "10.5555/nowhere" });
+    assert.equal(unknown.data.seed, null);
+    assert.match(unknown.data.seed_problem, /does not know the paper 10\.5555\/nowhere/);
+    assert.equal(unknown.data.groups.length, 3);
+    assert.ok(unknown.data.groups[0].papers.every((m: any) => m.seed_similarity === null));
+    const bare = await call(h, "cluster_papers", { paper_ids: ids, seed_paper_id: sha(998) });
+    assert.match(bare.data.seed_problem, /has no embedding for “A paper with no vector”/);
+    assert.match(bare.text, /has no embedding for “A paper with no vector”/);
+  });
+});
+
+test("cluster_papers says so when there is too little to group", async () => {
+  const found = embedded(5);
+  const routes: Route[] = [
+    { name: "papers", match: post("/paper/batch"), reply: (c: any) => (c.url.searchParams.get("fields").startsWith("paperId,embedding") ? c.body.ids.map((id: string) => ({ paperId: id, embedding: id === sha(3) ? null : found.find(p => p.paperId === id)!.embedding })) : c.body.ids.map((id: string) => found.find(p => p.paperId === id) ?? null)) },
+    { name: "empty search", match: get("/paper/search", { query: "nothing here" }), reply: { total: 0, offset: 0, data: [] } },
+  ];
+  await withServer(routes, async h => {
+    // Nothing has been shown yet
+    const none = await call(h, "cluster_papers", {});
+    assert.equal(h.calls.length, 0);
+    assert.equal(none.data.source.kind, "none");
+    assert.deepEqual(none.data.groups, []);
+    assert.match(none.text, /There are no papers to group\. Pass query, paper_ids, citations_of or references_of/);
+
+    const empty = await call(h, "cluster_papers", { query: "nothing here" });
+    assert.match(empty.text, /The search “nothing here” found no papers\./);
+    assert.equal(empty.data.considered, 0);
+
+    const few = await call(h, "cluster_papers", { paper_ids: found.map(p => p.paperId), groups: 3 });
+    assert.equal(few.data.groups.length, 1);
+    assert.equal(few.data.groups[0].size, 4);
+    assert.deepEqual(few.data.groups[0].terms, []);
+    assert.equal(few.data.without_embedding.length, 1);
+    assert.match(few.text, /4 papers: too few to divide \(at least 8 with an embedding are needed\)/);
+
+    const bad = await h.client.callTool({ name: "cluster_papers", arguments: { groups: 40 } });
+    assert.equal(bad.isError, true, "the number of groups is checked");
+  });
+});
+
+test("cluster_papers groups the papers that cite a paper, without their citing passages", async () => {
+  const found = embedded(24);
+  const plain = found.map(({ embedding: _embedding, ...rest }) => rest);
+  const routes: Route[] = [
+    { name: "the cited paper", match: get("/paper/DOI:10.1234/cited", { fields: /citationCount/ }), reply: paper(500, { title: "The cited paper", year: 2018, citationCount: 300, referenceCount: 26 }) },
+    {
+      name: "citations", match: get("/paper/DOI:10.1234/cited/citations", { fields: /^(?!.*(contexts|intents|embedding))/, limit: "24", offset: "0" }),
+      reply: { offset: 0, next: 24, data: plain.map(p => ({ citingPaper: p })) },
+    },
+    {
+      name: "references", match: get("/paper/DOI:10.1234/cited/references", { limit: "200" }),
+      // One reference is not in the corpus, and one is listed twice
+      reply: { offset: 0, data: [...plain.slice(0, 12).map(p => ({ citedPaper: p })), { citedPaper: { paperId: null, title: "A book outside the corpus" } }, { citedPaper: plain[0] }] },
+    },
+    { name: "embeddings", match: post("/paper/batch"), reply: (c: any) => vectorsOnly(c.body.ids, found) },
+  ];
+  await withServer(routes, async h => {
+    const { text, data } = await call(h, "cluster_papers", { citations_of: "10.1234/cited", limit: 24 });
+    assert.deepEqual(data.source, { kind: "citations", label: "Papers citing “The cited paper” (2018)" });
+    assert.equal(data.placed, 24);
+    assert.equal(data.left_out, 276);
+    assert.equal(data.groups.length, 3);
+    assert.match(text, /## Papers grouped by similarity: Papers citing “The cited paper” \(2018\)/);
+    assert.match(text, /Only the first 24 were taken; 276 more cite the paper \(these are the newest\)/);
+
+    const refs = await call(h, "cluster_papers", { references_of: "10.1234/cited" });
+    assert.deepEqual(refs.data.source, { kind: "references", label: "Papers cited by “The cited paper” (2018)" });
+    assert.equal(refs.data.considered, 12, "a reference without an ID, and a repeat, are left out");
+    assert.equal(refs.data.left_out, 0);
+    assert.equal(h.calls.filter(c => c.url.pathname.endsWith("/batch")).length, 1, "the embeddings fetched for the citations serve the references too");
+    assert.equal(h.calls.filter(c => c.url.pathname === "/graph/v1/paper/DOI:10.1234/cited").length, 1, "the cited paper is looked up once");
   });
 });
