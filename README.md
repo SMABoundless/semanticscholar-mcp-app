@@ -55,9 +55,9 @@ Things to know:
 
 | View | Shown for | What you can do in it |
 |---|---|---|
-| Papers | the two searches, `paper_batch`, `author_papers` | Page, switch the open-access filter, re-sort a bulk search, open abstracts, tick papers across pages and export them, follow links to the open PDF, full text through your library and the DOI |
-| Paper | `paper_get`, `paper_match` | Read the TLDR and abstract, copy identifiers and BibTeX, export, and open the paper's citations, references or similar papers in place |
-| Citations | `paper_citations`, `paper_references` | See how many citations serve each purpose, show only one purpose or only influential ones, read the citing passages, fetch up to 1,000, export |
+| Papers | the two searches, `paper_batch`, `author_papers` | Page, switch the open-access filter, re-sort a bulk search, open abstracts, press a paper's Citations or Influential count to open its citing papers under it, tick papers across pages and export them, follow links to the open PDF, full text through your library and the DOI |
+| Paper | `paper_get`, `paper_match` | Read the TLDR and abstract, copy identifiers and BibTeX, export, and press the Citations, Influential citations, References or Similar papers count under the title to open that list in place |
+| Citations | `paper_citations`, `paper_references` | See how many citations serve each purpose, show only one purpose or only influential ones, read the citing passages, fetch up to 1,000, open a citing paper's own citations, export |
 | Passages | `snippet_search` | Read passages grouped by paper with the query's words marked, export the papers |
 | Recommendations | the two recommendation tools | Mark papers "More like this" or "Less like this", then ask again with the lists built up |
 | Authors | the author tools, `paper_authors` | Compare profiles, open a profile's papers, copy IDs |
@@ -65,7 +65,7 @@ Things to know:
 | References check | `check_references` | See which references were found, which need a look and why, and which were not found; check the ones not reached; export the papers found; copy the ones not found |
 | Export | `export_papers` | Download the file or copy its text |
 
-Views arrive folded to one labelled line, so a conversation with many results stays readable; press a line to open it. Nothing is fetched in the background: a view asks Semantic Scholar for more only when you press something. The views carry no Semantic Scholar or Ai2 logo, and say "Unofficial app" in their header.
+Views arrive folded to one labelled line, so a conversation with many results stays readable; press a line to open it. Nothing is fetched in the background: a view asks Semantic Scholar for more only when you press something. A count with a small arrow beside it is a button. Pressing an Influential count fetches up to 1,000 of the newest citing papers and shows the influential ones among them, because Semantic Scholar cannot be asked for influential citations alone. The views carry no Semantic Scholar or Ai2 logo, and say "Unofficial app" in their header.
 
 ## Requirements
 

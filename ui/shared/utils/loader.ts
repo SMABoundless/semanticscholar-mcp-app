@@ -16,12 +16,12 @@ export interface Loader<T> {
  * Fetches another tool's result for showing inside a view, such as a paper's
  * citations under the paper. The view it sits in is left as it is.
  */
-export function useLoader<T>(ctx: ShellContext, tool: string): Loader<T> {
+export function useLoader<T>(ctx: ShellContext | undefined, tool: string): Loader<T> {
   const [state, setState] = useState<{ data: T | null; args: Record<string, unknown>; loading: boolean; error: string | null }>({
     data: null, args: {}, loading: false, error: null,
   });
   const load = async (args: Record<string, unknown>, merge = false) => {
-    if (!ctx.callTool || state.loading) return;
+    if (!ctx?.callTool || state.loading) return;
     const next = merge ? { ...state.args, ...args } : args;
     setState((s) => ({ ...s, loading: true, error: null }));
     const result = await ctx.callTool<T>(tool, next);

@@ -251,10 +251,18 @@ const ARGS: Record<string, Record<string, unknown>> = {
   "snippet-search": { query: snippets.query },
 };
 
+// What the views get when they call a tool themselves
+const REPLIES: Record<string, object> = {
+  paper_citations: citations("citations"),
+  paper_references: citations("references"),
+  recommendations_for_paper: recommendations("paper"),
+};
+
 const json = (value: unknown): string => JSON.stringify(value).replace(/</g, "\\u003c");
 
 // Plays the host for every frame on the page. The page's address can end in
 // #dark, #open or #dark-open: dark theme, and views that start open.
+// #open-press0 also presses the first count that opens a list.
 const HOST_SCRIPT = `
   const flags = location.hash.slice(1).split("-");
   const stacked = document.body.classList.contains("stacked");
@@ -279,10 +287,16 @@ const HOST_SCRIPT = `
       } else if (m.method === "ui/notifications/initialized") {
         send({ method: "ui/notifications/tool-input", params: { arguments: page.args } });
         send({ method: "ui/notifications/tool-result", params: { content: [{ type: "text", text: "preview" }], structuredContent: page.data } });
+        // #press0, #press1…: press the view's nth count that opens a list, for a picture of the list open
+        const press = flags.find((f) => /^press\\d+$/.test(f));
+        if (press) setTimeout(() => frame.contentDocument.querySelectorAll(".badge-button")[Number(press.slice(5))]?.click(), 400);
       } else if (m.method === "ui/notifications/size-changed") {
         // As a host does: the frame is as tall as the view says it is
         if (m.params && m.params.height) frame.dataset.height = String(Math.ceil(m.params.height));
         if (stacked && m.params && m.params.height) frame.style.height = m.params.height + "px";
+      } else if (m.method === "tools/call" && REPLIES[m.params.name]) {
+        // What a view fetches for itself: the same made-up data, so the lists it opens in place can be looked at
+        send({ id: m.id, result: { content: [{ type: "text", text: "preview" }], structuredContent: REPLIES[m.params.name] } });
       } else if (m.id !== undefined && m.method) {
         send({ id: m.id, result: { isError: true, content: [{ type: "text", text: "This is a preview: there is no server to ask." }] } });
       }
@@ -310,6 +324,7 @@ function writePage(file: string, title: string, names: string[], stacked: boolea
 <body${stacked ? ' class="stacked"' : ""}>
 <script>
   const PAGES = ${json(pages)};
+  const REPLIES = ${json(REPLIES)};
 ${HOST_SCRIPT}
 </script>
 </body>

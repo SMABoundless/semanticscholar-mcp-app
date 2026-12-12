@@ -1,7 +1,7 @@
 import { useState } from "preact/hooks";
 import type { CitationsOutput, ExportOutput, PaperDetailOutput, RecommendationsOutput } from "../../../server/output-types";
 import type { ShellContext } from "./AppShell";
-import { CitationList } from "./CitationList";
+import { CitationList, MOST } from "./CitationList";
 import { CopyButton } from "./CopyButton";
 import { MetricBadge } from "./MetricBadge";
 import { Workbench } from "./Workbench";
@@ -48,19 +48,19 @@ function ExportButtons({ id, ctx }: { id: string; ctx: ShellContext }) {
   );
 }
 
-type Panel = "citations" | "references" | "similar";
+type Panel = "citations" | "influential" | "references" | "similar";
 
 /**
- * What surrounds the paper: who cites it and why, what it cites, and papers
- * like it. Each opens in place, fetched only when asked for.
+ * The paper's counts, which are also the way in to what surrounds it: who
+ * cites it and why, which of those it shaped, what it cites, and papers like
+ * it. Each opens in place under the row, fetched only when asked for.
  */
 function Around({ paper, ctx }: { paper: PaperDetailOutput; ctx: ShellContext }) {
   const [panel, setPanel] = useState<Panel | null>(null);
   const citations = useLoader<CitationsOutput>(ctx, "paper_citations");
   const references = useLoader<CitationsOutput>(ctx, "paper_references");
   const similar = useLoader<RecommendationsOutput>(ctx, "recommendations_for_paper");
-  if (!ctx.callTool) return null;
-  const loaders = { citations, references, similar };
+  const can = Boolean(ctx.callTool);
   const busy = citations.loading || references.loading || similar.loading;
 
   const open = (which: Panel) => {
@@ -69,38 +69,60 @@ function Around({ paper, ctx }: { paper: PaperDetailOutput; ctx: ShellContext })
       return;
     }
     setPanel(which);
-    if (!loaders[which].data) void loaders[which].load({ paper_id: paper.id });
+    if (which === "citations" || which === "influential") {
+      // Influential citations are picked out of those fetched, so fetch as many as one request allows
+      const want = which === "influential" ? MOST : 50;
+      const have = citations.data;
+      if (!have || (have.page.limit < want && have.page.next !== null)) void citations.load({ paper_id: paper.id, limit: want, offset: 0 });
+    } else if (which === "references") {
+      if (!references.data) void references.load({ paper_id: paper.id, limit: 100 });
+    } else if (!similar.data) {
+      void similar.load({ paper_id: paper.id });
+    }
   };
-  const buttons: { which: Panel; label: string; show: boolean }[] = [
-    { which: "citations", label: `Cited by ${formatNumber(paper.citation_count)}`, show: paper.citation_count > 0 },
-    { which: "references", label: `References ${formatNumber(paper.reference_count)}`, show: (paper.reference_count ?? 0) > 0 },
-    { which: "similar", label: "Similar papers", show: true },
-  ];
-  const current = panel ? loaders[panel] : null;
+  const press = (which: Panel, has: boolean) => (can && has ? () => open(which) : undefined);
+  const current = panel === "references" ? references : panel === "similar" ? similar : panel ? citations : null;
+  const close = () => setPanel(null);
+
   return (
-    <section class="detail-section">
-      <h3>Around this paper</h3>
-      <div class="sort-row">
-        {buttons.filter((b) => b.show).map((b) => (
-          <button key={b.which} type="button" class={`copy-button${panel === b.which ? " is-active" : ""}`} aria-pressed={panel === b.which} disabled={busy && panel !== b.which} onClick={() => open(b.which)}>
-            {b.label}
-          </button>
-        ))}
-      </div>
+    <>
+      <section class="metrics-row">
+        <MetricBadge label="Citations" value={paper.citation_count} onClick={press("citations", paper.citation_count > 0)} open={panel === "citations"} disabled={busy && panel !== "citations"} title="Show the papers that cite this one, and what for" />
+        {paper.influential_citation_count != null && (
+          <MetricBadge label="Influential citations" value={paper.influential_citation_count} onClick={press("influential", paper.influential_citation_count > 0)} open={panel === "influential"} disabled={busy && panel !== "influential"} title="Show the citing papers this one strongly shaped" />
+        )}
+        {paper.reference_count != null && (
+          <MetricBadge label="References" value={paper.reference_count} onClick={press("references", paper.reference_count > 0)} open={panel === "references"} disabled={busy && panel !== "references"} title="Show the papers this one cites, and what for" />
+        )}
+        {can && <MetricBadge label="Similar papers" onClick={() => open("similar")} open={panel === "similar"} disabled={busy && panel !== "similar"} title="Show papers Semantic Scholar recommends from this one" />}
+      </section>
       {current?.loading && !current.data && <p class="muted" role="status">Fetching…</p>}
       {current?.error && <div class="notice" role="alert">That could not be fetched: {current.error}</div>}
       <div class="inline-panel">
-        {panel === "citations" && citations.data && (
-          <CitationList data={citations.data} ctx={ctx} onNavigate={(changes) => void citations.load(changes, true)} busy={citations.loading} />
+        {(panel === "citations" || panel === "influential") && citations.data && (
+          <CitationList
+            key={panel}
+            data={citations.data}
+            ctx={ctx}
+            initialShow={panel === "influential" ? "influential" : "all"}
+            onNavigate={(changes) => void citations.load(changes, true)}
+            busy={citations.loading}
+            onClose={close}
+          />
         )}
         {panel === "references" && references.data && (
-          <CitationList data={references.data} ctx={ctx} onNavigate={(changes) => void references.load(changes, true)} busy={references.loading} />
+          <CitationList data={references.data} ctx={ctx} onNavigate={(changes) => void references.load(changes, true)} busy={references.loading} onClose={close} />
         )}
         {panel === "similar" && similar.data && (
-          <Workbench data={similar.data} ctx={{ ...ctx, busy: similar.loading }} onNavigate={(changes) => void similar.load(changes, true)} />
+          <>
+            <Workbench data={similar.data} ctx={{ ...ctx, busy: similar.loading }} onNavigate={(changes) => void similar.load(changes, true)} />
+            <div class="button-row">
+              <button type="button" class="link-button" onClick={close}>Close this list</button>
+            </div>
+          </>
         )}
       </div>
-    </section>
+    </>
   );
 }
 
@@ -130,11 +152,7 @@ export function PaperDetail({ paper, ctx }: { paper: PaperDetailOutput; ctx: She
       </div>
       {published && <p class="results-subtitle">{published}</p>}
 
-      <section class="metrics-row">
-        <MetricBadge label="Citations" value={paper.citation_count} />
-        {paper.influential_citation_count != null && <MetricBadge label="Influential citations" value={paper.influential_citation_count} />}
-        {paper.reference_count != null && <MetricBadge label="References" value={paper.reference_count} />}
-      </section>
+      <Around paper={paper} ctx={ctx} />
 
       {paper.tldr && (
         <section class="detail-section">
@@ -228,8 +246,6 @@ export function PaperDetail({ paper, ctx }: { paper: PaperDetailOutput; ctx: She
           </div>
         </section>
       )}
-
-      <Around paper={paper} ctx={ctx} />
     </div>
   );
 }
