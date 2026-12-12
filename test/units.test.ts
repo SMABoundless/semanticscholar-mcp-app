@@ -24,7 +24,10 @@ test("paper IDs are read in the shapes people paste them", () => {
     ["arXiv:1904.01608", "ARXIV:1904.01608"],
     ["pmid: 19872477", "PMID:19872477"],
     ["https://pubmed.ncbi.nlm.nih.gov/19872477/", "PMID:19872477"],
-    ["PMC2323736", "PMCID:PMC2323736"],
+    ["PMC2323736", "PMCID:2323736"],
+    ["pmcid:PMC2323736", "PMCID:2323736"],
+    ["PMCID:2323736", "PMCID:2323736"],
+    ["https://pmc.ncbi.nlm.nih.gov/articles/PMC2323736/", "PMCID:2323736"],
     ["corpusid:102483154", "CorpusId:102483154"],
     ["https://www.semanticscholar.org/paper/Structural-Scaffolds/95EBE37C856E914B760BC5DB63561F461EC444CC", "95ebe37c856e914b760bc5db63561f461ec444cc"],
     [" 95ebe37c856e914b760bc5db63561f461ec444cc ", "95ebe37c856e914b760bc5db63561f461ec444cc"],
@@ -262,7 +265,7 @@ test("the words of a query are marked in a passage", () => {
 });
 
 test("every view has a page, a label and a folded summary", () => {
-  assert.equal(UI_FILES.length, 17);
+  assert.equal(UI_FILES.length, 18);
   for (const name of UI_FILES) {
     assert.ok(existsSync(new URL(`../ui/${name}.html`, import.meta.url)), `ui/${name}.html`);
     assert.ok(existsSync(new URL(`../ui/${name}.tsx`, import.meta.url)), `ui/${name}.tsx`);

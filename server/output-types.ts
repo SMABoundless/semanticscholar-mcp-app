@@ -256,3 +256,38 @@ export interface ExportOutput {
   /** ISO date and time of the export */
   exported_at: string;
 }
+
+// ---------- Checking references ----------
+
+// matched: found by its identifier. likely / possible: found by its title,
+// with strong / partial agreement. not_found: nothing close enough.
+// unchecked: not reached before the call ran out of time; ask again with it.
+export type ReferenceStatus = "matched" | "likely" | "possible" | "not_found" | "unchecked" | "error";
+
+export interface CheckedReference {
+  /** Position in the list that was submitted, starting at the call's first_index */
+  index: number;
+  input: string;
+  status: ReferenceStatus;
+  /** How the paper was found; null when it was not */
+  method: "s2_id" | "doi" | "arxiv" | "pmid" | "pmcid" | "corpus_id" | "title_match" | "search" | null;
+  paper: PaperOutput | null;
+  /** Share of the paper's title words that appear in the reference, 0-1 */
+  title_similarity: number | null;
+  /** The paper's title in Semantic Scholar carries a publisher's retraction or withdrawal note */
+  title_says_retracted: boolean;
+  notes: string[];
+}
+
+export interface CheckReferencesOutput {
+  results: CheckedReference[];
+  summary: {
+    total: number;
+    matched: number;
+    likely: number;
+    possible: number;
+    not_found: number;
+    unchecked: number;
+    errors: number;
+  };
+}

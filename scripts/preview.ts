@@ -18,7 +18,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type {
-  AuthorBatchOutput, AuthorOutput, AuthorPapersOutput, AuthorSearchOutput, AutocompleteOutput, BulkSearchOutput, CitationOutput,
+  AuthorBatchOutput, AuthorOutput, AuthorPapersOutput, AuthorSearchOutput, AutocompleteOutput, BulkSearchOutput, CheckReferencesOutput, CheckedReference, CitationOutput,
   CitationsOutput, ExportOutput, PaperAuthorsOutput, PaperBatchOutput, PaperDetailOutput, PaperOutput, PaperSearchOutput,
   RecommendationsOutput, SnippetSearchOutput,
 } from "../server/output-types.js";
@@ -181,6 +181,29 @@ const exported: ExportOutput = {
   records: 2, abstracts: true, duplicates_removed: 1, not_found: ["DOI:10.9999/none"], exported_at: "2026-12-12T15:04:00.000Z",
 };
 
+const checkedRow = (index: number, input: string, status: CheckedReference["status"], method: CheckedReference["method"], n: number | null, notes: string[] = [], over: Partial<CheckedReference> = {}): CheckedReference => ({
+  index, input, status, method, paper: n == null ? null : { ...paper(n), tldr: null, abstract: null }, title_similarity: n == null ? null : 1, title_says_retracted: false, notes, ...over,
+});
+
+const checkedRows: CheckedReference[] = [
+  checkedRow(1, "10.1234/preview.0", "matched", "doi", 0),
+  checkedRow(2, "Example, A. (2024). Placeholder findings on the layout of result cards: A made-up review. Conference on Made-up Results, 12–24.", "likely", "title_match", 1),
+  checkedRow(3, "Sample B, Placeholder C. Made-up methods for telling one citation from another. J Preview Data. 2019;4:1-9. doi:10.1234/preview.4", "possible", "doi", 4,
+    ["The identifier leads to this paper, but its title does not match the citation text."], { title_similarity: 0.14 }),
+  checkedRow(4, "Example, A., Sample, B., & Placeholder, C. (2016). Example record with a longer title that wraps onto a second line to show how the card copes with it. arXiv preprint.", "possible", "search", 2,
+    ["The citation's year differs from the paper's (2023)."]),
+  checkedRow(5, "Mockup, D. (2021). An invented reference that no index holds: Notes toward a preview. Journal of Things That Do Not Exist, 3(1), 1–10.", "not_found", null, null),
+  checkedRow(6, "Example A. RETRACTED: A made-up study later withdrawn. J Preview Data. 2020;5:10-20. PMID: 30000006", "matched", "pmid", 3, ["The title of this paper in Semantic Scholar marks it as retracted or withdrawn."],
+    { title_says_retracted: true, paper: { ...paper(3), title: "RETRACTED: A made-up study later withdrawn", tldr: null, abstract: null } }),
+  checkedRow(7, "Sample, B. (2022). A citation the check did not reach before its time was up. Journal of Preview Data, 9, 5–6.", "unchecked", null, null, ["Not reached before this call ran out of time. Check it in another call."]),
+  checkedRow(8, "Placeholder, C. (2023). Another citation waiting for its turn. Conference on Made-up Results.", "unchecked", null, null, ["Not reached before this call ran out of time. Check it in another call."]),
+];
+
+const checked: CheckReferencesOutput = {
+  results: checkedRows,
+  summary: { total: 8, matched: 2, likely: 1, possible: 2, not_found: 1, unchecked: 2, errors: 0 },
+};
+
 const PAGES: Record<string, { view: string; data: object }> = {
   "paper-search": { view: "paper-search", data: search },
   "paper-search-empty": { view: "paper-search", data: { query: "a search that finds nothing", filters: [], page: { total: 0, offset: 0, count: 0, limit: 10, next: null }, papers: [] } satisfies PaperSearchOutput },
@@ -199,6 +222,7 @@ const PAGES: Record<string, { view: string; data: object }> = {
   "recommendations-for-paper": { view: "recommendations-for-paper", data: recommendations("paper") },
   "recommendations-from-lists": { view: "recommendations-from-lists", data: recommendations("lists") },
   "snippet-search": { view: "snippet-search", data: snippets },
+  "check-references": { view: "check-references", data: checked },
   "export-papers": { view: "export-papers", data: exported },
 };
 

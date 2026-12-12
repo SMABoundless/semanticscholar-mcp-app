@@ -18,6 +18,7 @@ const CATEGORY_OF_TOOL: Record<string, { category: Category; label: string }> = 
   recommendations_for_paper: { category: "topics", label: "Similar papers" },
   recommendations_from_lists: { category: "topics", label: "Recommendations" },
   snippet_search: { category: "sources", label: "Passages" },
+  check_references: { category: "sources", label: "References check" },
   export_papers: { category: "works", label: "Export" },
 };
 

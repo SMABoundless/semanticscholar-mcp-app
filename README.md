@@ -13,6 +13,8 @@ This is an unofficial app. It is not affiliated with or endorsed by Semantic Sch
 - **Recommendations.** Papers like one paper, or steered by a list of papers to resemble and a list to avoid.
 - **A one-sentence summary** (TLDR) of most papers, written by Semantic Scholar's model.
 
+It also checks reference lists: give it a bibliography in any citation style and it says which references exist, which differ from the paper they point to, and which it cannot find.
+
 ## Tools
 
 | Tool | What it does |
@@ -33,6 +35,7 @@ This is an unofficial app. It is not affiliated with or endorsed by Semantic Sch
 | `recommendations_for_paper` | Papers similar to one paper |
 | `recommendations_from_lists` | Papers like a list of examples and unlike a second list |
 | `snippet_search` | Passages from inside papers that answer a question |
+| `check_references` | Check up to 50 references (identifiers or citations in any style) against Semantic Scholar |
 | `export_papers` | RIS, BibTeX or CSV of the last results, or of papers named by ID |
 
 All tools are read-only.
@@ -59,6 +62,7 @@ Things to know:
 | Recommendations | the two recommendation tools | Mark papers "More like this" or "Less like this", then ask again with the lists built up |
 | Authors | the author tools, `paper_authors` | Compare profiles, open a profile's papers, copy IDs |
 | Titles | `paper_autocomplete` | Open a suggestion |
+| References check | `check_references` | See which references were found, which need a look and why, and which were not found; check the ones not reached; export the papers found; copy the ones not found |
 | Export | `export_papers` | Download the file or copy its text |
 
 Views arrive folded to one labelled line, so a conversation with many results stays readable; press a line to open it. Nothing is fetched in the background: a view asks Semantic Scholar for more only when you press something. The views carry no Semantic Scholar or Ai2 logo, and say "Unofficial app" in their header.
@@ -140,6 +144,25 @@ Where Semantic Scholar knows an open-access PDF, a paper links to it. A paper al
 
 A setting the app cannot use is ignored, and the server says so in its log when it starts. The CSV export carries the library link; RIS and BibTeX carry the DOI and the open PDF.
 
+### Checking references
+
+`check_references` takes up to 50 references. Each can be a DOI, an arXiv ID, a PMID, a PMCID, a Semantic Scholar ID, or a citation in any style (APA, Vancouver, MLA, IEEE and the like).
+
+- **A reference with an identifier** is looked up by it. All identifiers go in one request. If the reference also has a title, the title is compared with the paper the identifier leads to: a DOI that leads to a differently titled paper is a common sign of a mistyped or invented reference.
+- **A citation without one** has its title picked out and matched, then checked against its authors and year. This takes one to three requests, about a second each.
+
+| Status | Meaning |
+|---|---|
+| Found | Located by its identifier, and the title agrees |
+| Likely match | Located by title; nearly all of the title, an author and the year agree |
+| Possible match | Something similar exists but differs; the notes say how (year, authors, part of the title, or an identifier that leads elsewhere) |
+| Not found | Nothing close enough in Semantic Scholar |
+| Not checked yet | The call ran out of time (about 40 seconds) before reaching it; the view has a button to check the rest |
+
+"Not found" does not prove a reference is invented. Semantic Scholar lacks some papers, and books, reports and older works are less well covered. Semantic Scholar does not record retractions, so this is not a retraction check; a paper is marked only when a publisher has put "retracted" or "withdrawn" in its title.
+
+The papers found are held for export, so "export those" after a check gives a clean RIS or BibTeX file of the list.
+
 ### Exporting
 
 `export_papers` writes RIS (Zotero, EndNote, Mendeley, Covidence, Rayyan), BibTeX or CSV. With no IDs it exports the most recent results, which after a bulk search is the whole batch of up to 1,000, not only the page shown. With IDs it exports those papers, up to 500. A paper that appears twice, by ID or by DOI, is written once. In a view, tick papers on as many pages as you like and press a format.
@@ -157,7 +180,7 @@ Only `api.semanticscholar.org`. The views load nothing from the network: fonts a
 ```bash
 npm test             # offline: unit tests, and end-to-end tests with Semantic Scholar replaced by canned replies
 npm run build        # type-checks the views against the server's output types, then builds everything
-npm run test:live    # every tool against the real API; needs the network and a key, makes about 35 requests
+npm run test:live    # every tool against the real API; needs the network and a key, makes about 60 requests
 npm run preview      # writes dist/preview/*.html: each view with made-up data, to open in a browser
 ```
 
@@ -177,7 +200,8 @@ The preview pages check layout and colour only. Links, the clipboard, downloads 
 - Citation and reference lists carry no total.
 - A request for several records answers `null` for an unknown ID among known ones, but refuses the whole request when every ID is unknown.
 - Passage search accepts only `snippet.*` fields; its papers are identified by corpus ID.
-- Title match answers "not found" (HTTP 404) when no title is close enough.
+- Title match answers "not found" (HTTP 404) when no title is close enough, and for a title with a typing error or a whole citation; search finds nothing for a whole citation either.
+- A PubMed Central ID is taken as its number, without "PMC".
 - A reference Semantic Scholar could not match to a paper has a title and no ID.
 - The citing passages of one citation are often the same passage at growing lengths; the longest is kept.
 

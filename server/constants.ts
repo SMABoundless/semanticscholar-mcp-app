@@ -55,3 +55,11 @@ export const BULK_SORTS = ["paperId:asc", "publicationDate:desc", "publicationDa
 export const RECOMMENDATION_POOLS = ["recent", "all-cs"] as const;
 
 export const EXPORT_FORMATS = ["ris", "bibtex", "csv"] as const;
+
+// check_references accepts this many references in one call
+export const MAX_REFERENCES = 50;
+// A reference without an identifier costs one to three requests, about a
+// second each. Hosts give up on a tool that takes too long (often a minute),
+// so the check stops starting new look-ups after this long and reports the
+// rest as not yet checked.
+export const REFERENCE_CHECK_BUDGET_MS = 40_000;

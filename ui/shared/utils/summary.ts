@@ -4,7 +4,7 @@
 // Every function here is pure, so the labels can be tested without a browser.
 
 import type {
-  AuthorBatchOutput, AuthorOutput, AuthorPapersOutput, AuthorSearchOutput, AutocompleteOutput, BulkSearchOutput, CitationsOutput,
+  AuthorBatchOutput, AuthorOutput, AuthorPapersOutput, AuthorSearchOutput, AutocompleteOutput, BulkSearchOutput, CheckReferencesOutput, CitationsOutput,
   ExportOutput, OffsetPage, PaperAuthorsOutput, PaperBatchOutput, PaperDetailOutput, PaperSearchOutput, RecommendationsOutput,
   SnippetSearchOutput,
 } from "../../../server/output-types";
@@ -127,6 +127,21 @@ const SUMMARIES: Record<string, (data: unknown, args: Args) => ViewSummary> = {
     facts: d.count > 0 ? [count(d.count, "passage"), `from ${count(d.groups.length, "paper")}`] : [],
     alerts: d.count > 0 ? [] : [NOTHING],
   })),
+  check_references: on<CheckReferencesOutput>((d) => {
+    const s = d.summary;
+    return {
+      title: `${count(s.total, "reference")} checked`,
+      facts: present([
+        s.matched + s.likely > 0 ? `${num(s.matched + s.likely)} found` : null,
+        s.unchecked > 0 ? `${num(s.unchecked)} not checked yet` : null,
+      ]),
+      alerts: [
+        ...(s.possible > 0 ? [{ tone: "warn", text: `${num(s.possible)} to check` } as SummaryAlert] : []),
+        ...(s.not_found > 0 ? [{ tone: "warn", text: `${num(s.not_found)} not found` } as SummaryAlert] : []),
+        ...(s.errors > 0 ? [{ tone: "bad", text: `${num(s.errors)} failed` } as SummaryAlert] : []),
+      ],
+    };
+  }),
   export_papers: on<ExportOutput>((d) => ({
     title: `${{ ris: "RIS", bibtex: "BibTeX", csv: "CSV" }[d.format]} export`,
     facts: d.records > 0 ? present([count(d.records, "record"), d.duplicates_removed > 0 ? `${num(d.duplicates_removed)} repeats removed` : null]) : [],

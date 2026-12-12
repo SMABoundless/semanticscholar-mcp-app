@@ -148,11 +148,17 @@ export function normalizePaperId(raw: string): string {
   if (arxivUrl) return `ARXIV:${arxivUrl[1]}`;
   const pubmedUrl = id.match(/^https?:\/\/pubmed\.ncbi\.nlm\.nih\.gov\/(\d+)\/?$/i);
   if (pubmedUrl) return `PMID:${pubmedUrl[1]}`;
+  const pmcUrl = id.match(/^https?:\/\/(?:www\.ncbi\.nlm\.nih\.gov\/pmc|pmc\.ncbi\.nlm\.nih\.gov)\/articles\/PMC(\d+)\/?$/i);
+  if (pmcUrl) return `PMCID:${pmcUrl[1]}`;
   if (/^10\.\d{4,9}\/\S+$/.test(id)) return `DOI:${id}`;
-  if (/^PMC\d+$/i.test(id)) return `PMCID:${id.toUpperCase()}`;
+  // Semantic Scholar takes a PubMed Central ID as its number, without the "PMC"
+  if (/^PMC\d+$/i.test(id)) return `PMCID:${id.slice(3)}`;
   if (/^[0-9a-f]{40}$/i.test(id)) return id.toLowerCase();
   const prefixed = id.match(/^([A-Za-z]+):\s*(.+)$/);
-  if (prefixed && PREFIXES[prefixed[1].toLowerCase()]) return `${PREFIXES[prefixed[1].toLowerCase()]}:${prefixed[2]}`;
+  if (prefixed && PREFIXES[prefixed[1].toLowerCase()]) {
+    const prefix = PREFIXES[prefixed[1].toLowerCase()];
+    return `${prefix}:${prefix === "PMCID" ? prefixed[2].replace(/^PMC/i, "") : prefixed[2]}`;
+  }
   return id;
 }
 
