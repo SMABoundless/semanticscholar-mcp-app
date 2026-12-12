@@ -11,7 +11,7 @@ export const UI_FILES = [
   "paper-search", "paper-search-bulk", "paper-match", "paper-autocomplete", "paper-get", "paper-batch",
   "paper-citations", "paper-references", "paper-authors",
   "author-search", "author-get", "author-batch", "author-papers",
-  "recommendations-for-paper", "recommendations-from-lists", "snippet-search", "check-references", "export-papers",
+  "recommendations-for-paper", "recommendations-from-lists", "snippet-search", "check-references", "cluster-papers", "export-papers",
 ];
 
 export function registerAllUiResources(server: McpServer): void {

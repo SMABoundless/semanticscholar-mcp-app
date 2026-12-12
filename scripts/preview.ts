@@ -19,6 +19,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { basename, join } from "node:path";
 import type {
   AuthorBatchOutput, AuthorOutput, AuthorPapersOutput, AuthorSearchOutput, AutocompleteOutput, BulkSearchOutput, CheckReferencesOutput, CheckedReference, CitationOutput,
+  ClusterPapersOutput, GroupedPaper, PaperGroup,
   CitationsOutput, ExportOutput, PaperAuthorsOutput, PaperBatchOutput, PaperDetailOutput, PaperOutput, PaperSearchOutput,
   RecommendationsOutput, SnippetSearchOutput,
 } from "../server/output-types.js";
@@ -204,6 +205,47 @@ const checked: CheckReferencesOutput = {
   summary: { total: 8, matched: 2, likely: 1, possible: 2, not_found: 1, unchecked: 2, errors: 0 },
 };
 
+// Papers grouped by similarity: four made-up groups of different sizes, each a cloud of dots round its middle
+const GROUP_PLAN = [
+  { x: -0.55, y: 0.18, size: 34, terms: ["placeholder cards", "layout", "wrapping"], fields: ["Computer Science", "Art"] },
+  { x: 0.28, y: 0.42, size: 22, terms: ["made-up citations", "intent"], fields: ["Computer Science", "Linguistics"] },
+  { x: 0.42, y: -0.34, size: 15, terms: ["sample titles", "preview data", "invented"], fields: ["Linguistics"] },
+  { x: -0.1, y: -0.5, size: 9, terms: [], fields: ["Education", "Computer Science"] },
+];
+// Stands in for chance: the same scatter every time the preview is built
+const scatter = (n: number): number => Math.sin(n * 12.9898) * 43758.5453 % 1;
+let groupedSoFar = 0;
+const previewGroups: PaperGroup[] = GROUP_PLAN.map((plan, g) => {
+  const members: GroupedPaper[] = Array.from({ length: plan.size }, (_, i) => {
+    const n = groupedSoFar + i;
+    const spread = 0.05 + 0.3 * Math.abs(scatter(n + 1));
+    const angle = scatter(n + 101) * Math.PI * 2;
+    return {
+      paper: paper(n, { fields_of_study: plan.fields.slice(0, 1 + (n % 2)), year: 2025 - ((n * 3 + g) % 9) }),
+      x: Math.round((plan.x + spread * Math.cos(angle)) * 1000) / 1000,
+      y: Math.round((plan.y + spread * 0.7 * Math.sin(angle)) * 1000) / 1000,
+      centrality: Math.round((0.97 - spread * 0.3) * 1000) / 1000,
+      seed_similarity: Math.round((0.93 - g * 0.03 - spread * 0.1) * 1000) / 1000,
+    };
+  }).sort((a, b) => b.centrality - a.centrality);
+  groupedSoFar += plan.size;
+  const years = members.map(m => m.paper.year ?? 2025).sort((a, b) => a - b);
+  return {
+    number: g + 1, size: plan.size, terms: plan.terms,
+    fields: plan.fields.map((name, i) => ({ name, count: Math.ceil(plan.size / (i + 1)) })),
+    year_from: years[0], year_to: years[years.length - 1], year_median: years[Math.floor((years.length - 1) / 2)],
+    x: plan.x, y: plan.y, seed_similarity: Math.round((0.9 - g * 0.03) * 1000) / 1000, papers: members,
+  };
+});
+const grouped: ClusterPapersOutput = {
+  source: { kind: "search", label: "Search: “preview data layout” · Year: 2017-" },
+  considered: 82, left_out: 918, placed: 80, groups: previewGroups, groups_asked: null, separation: 0.071, map_kept: 0.16,
+  without_embedding: [paper(90, { title: "A made-up paper Semantic Scholar has no embedding for", tldr: null }), paper(91, { title: "Another placeholder without a vector", abstract: null })],
+  not_found: [],
+  seed: { id: id(0), title: TITLES[0], year: 2025, url: `https://www.semanticscholar.org/paper/${id(0)}`, x: -0.42, y: 0.3, nearest_group: 1, in_set: true },
+  seed_problem: null,
+};
+
 const PAGES: Record<string, { view: string; data: object }> = {
   "paper-search": { view: "paper-search", data: search },
   "paper-search-empty": { view: "paper-search", data: { query: "a search that finds nothing", filters: [], page: { total: 0, offset: 0, count: 0, limit: 10, next: null }, papers: [] } satisfies PaperSearchOutput },
@@ -223,8 +265,19 @@ const PAGES: Record<string, { view: string; data: object }> = {
   "recommendations-from-lists": { view: "recommendations-from-lists", data: recommendations("lists") },
   "snippet-search": { view: "snippet-search", data: snippets },
   "check-references": { view: "check-references", data: checked },
+  "cluster-papers": { view: "cluster-papers", data: grouped },
+  "cluster-papers-few": { view: "cluster-papers", data: { ...grouped, source: { kind: "ids", label: "5 papers named by ID" }, considered: 5, left_out: 0, placed: 5, groups: [{ ...previewGroups[3], number: 1, size: 5, terms: [], papers: previewGroups[3].papers.slice(0, 5) }], separation: 0, map_kept: 1, without_embedding: [], seed: null } satisfies ClusterPapersOutput },
   "export-papers": { view: "export-papers", data: exported },
 };
+
+// A view can also be shown with data saved from a real call:
+//   npm run preview -- --with cluster-papers=/path/to/structured-content.json
+// which adds the page <view>-given.html
+const given = process.argv.indexOf("--with");
+if (given >= 0 && process.argv[given + 1]) {
+  const [view, ...file] = process.argv[given + 1].split("=");
+  PAGES[`${view}-given`] = { view, data: JSON.parse(readFileSync(file.join("="), "utf8")) as object };
+}
 
 if (!existsSync(UI)) {
   console.error(`${UI}/ not found. Run "npm run build" first.`);
@@ -249,6 +302,7 @@ const ARGS: Record<string, Record<string, unknown>> = {
   "paper-references": { paper_id: id(0) },
   "author-search": { query: "ada example" },
   "snippet-search": { query: snippets.query },
+  "cluster-papers": { query: "preview data layout", year: "2017-" },
 };
 
 // What the views get when they call a tool themselves
@@ -256,6 +310,7 @@ const REPLIES: Record<string, object> = {
   paper_citations: citations("citations"),
   paper_references: citations("references"),
   recommendations_for_paper: recommendations("paper"),
+  cluster_papers: { ...grouped, source: { kind: "ids", label: grouped.source.label }, left_out: 0, groups_asked: 4 } satisfies ClusterPapersOutput,
 };
 
 const json = (value: unknown): string => JSON.stringify(value).replace(/</g, "\\u003c");
@@ -263,6 +318,7 @@ const json = (value: unknown): string => JSON.stringify(value).replace(/</g, "\\
 // Plays the host for every frame on the page. The page's address can end in
 // #dark, #open or #dark-open: dark theme, and views that start open.
 // #open-press0 also presses the first count that opens a list.
+// #open-group2 shows the second group of the grouped view.
 const HOST_SCRIPT = `
   const flags = location.hash.slice(1).split("-");
   const stacked = document.body.classList.contains("stacked");
@@ -287,9 +343,22 @@ const HOST_SCRIPT = `
       } else if (m.method === "ui/notifications/initialized") {
         send({ method: "ui/notifications/tool-input", params: { arguments: page.args } });
         send({ method: "ui/notifications/tool-result", params: { content: [{ type: "text", text: "preview" }], structuredContent: page.data } });
+        // A still picture taken part-way through a transition shows neither state, so stills get none
+        if (flags.some((f) => /^(press|group)\\d+$/.test(f))) frame.contentDocument.head.insertAdjacentHTML("beforeend", "<style>* { transition: none !important; }</style>");
         // #press0, #press1…: press the view's nth count that opens a list, for a picture of the list open
         const press = flags.find((f) => /^press\\d+$/.test(f));
         if (press) setTimeout(() => frame.contentDocument.querySelectorAll(".badge-button")[Number(press.slice(5))]?.click(), 400);
+        // #hover: put the pointer on a dot of the grouped view's map, for a picture of its label
+        if (flags.includes("hover")) setTimeout(() => {
+          const dots = frame.contentDocument.querySelectorAll(".map-dot");
+          const dot = dots[Math.floor(dots.length / 3)];
+          if (!dot) return;
+          const box = dot.getBoundingClientRect();
+          dot.ownerSVGElement.dispatchEvent(new frame.contentWindow.PointerEvent("pointermove", { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, bubbles: true }));
+        }, 700);
+        // #group1, #group2…: show that group in the grouped view
+        const pick = flags.find((f) => /^group\\d+$/.test(f));
+        if (pick) setTimeout(() => frame.contentDocument.querySelectorAll('[aria-label="Group shown"] button')[Number(pick.slice(5))]?.click(), 400);
       } else if (m.method === "ui/notifications/size-changed") {
         // As a host does: the frame is as tall as the view says it is
         if (m.params && m.params.height) frame.dataset.height = String(Math.ceil(m.params.height));

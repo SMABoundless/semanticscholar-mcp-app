@@ -99,6 +99,9 @@
   --oa-intent-bg-fg: #284e6e; --oa-intent-bg-bg: #e2eaf3;
   --oa-intent-result-fg: #4a3270; --oa-intent-result-bg: #ede8f5;
 
+  /* Dots on a map that are not the ones picked out: grey enough to recede, dark enough to see (3:1 on the surface) */
+  --oa-dot-rest: #9a9386;
+
   /* The dark box a query sits in */
   --oa-query-bg: #14110d;
   --oa-query-fg: #f3efe6;
@@ -151,6 +154,7 @@
     --oa-chip2-fg: #dfa96b; --oa-chip2-bg: #2a2013;
     --oa-intent-bg-fg: #7aaac4; --oa-intent-bg-bg: #1a2530;
     --oa-intent-result-fg: #b09fda; --oa-intent-result-bg: #221c32;
+    --oa-dot-rest: #787266;
     --oa-query-bg: #0d0b07;
     --oa-query-fg: #f3efe6;
   }

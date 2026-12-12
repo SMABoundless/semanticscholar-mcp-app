@@ -91,6 +91,10 @@ const CATEGORY_PAIRS: [string, string][] = [["--oa-cat-dark", "--oa-cat-light"],
 const CATEGORIES = [".cat-works", ".cat-authors", ".cat-sources", ".cat-institutions", ".cat-funders", ".cat-topics"];
 
 const AA = 4.5;
+// Marks that are not text need 3:1 against what they sit on (WCAG 1.4.11)
+const GRAPHIC = 3;
+// The dots of a map on the chart's surface: the ones picked out, and the rest
+const GRAPHIC_PAIRS: [string, string][] = [["--oa-dot-rest", "--oa-surface"], ["--oa-accent", "--oa-surface"], ["--oa-text", "--oa-surface"]];
 
 for (const mode of ["light", "dark"] as const) {
   test(`every text colour meets WCAG AA contrast on its background (${mode})`, () => {
@@ -106,6 +110,19 @@ for (const mode of ["light", "dark"] as const) {
       for (const [fg, bg] of CATEGORY_PAIRS) check(scoped, fg, bg, `${scope} `);
     }
     assert.deepEqual(failures, [], `pairs below ${AA}:1`);
+  });
+}
+
+for (const mode of ["light", "dark"] as const) {
+  test(`the dots of a map can be seen on their surface, and told from the ones picked out (${mode})`, () => {
+    const get = theme(mode);
+    for (const [fg, bg] of GRAPHIC_PAIRS) {
+      const ratio = contrast(get(fg), get(bg));
+      assert.ok(ratio >= GRAPHIC, `${fg} ${get(fg)} on ${bg} ${get(bg)}: ${ratio.toFixed(2)}:1`);
+    }
+    // Lightness is what a reader without colour vision has to go on
+    const apart = contrast(get("--oa-dot-rest"), get("--oa-accent"));
+    assert.ok(apart >= 1.5, `picked-out and other dots differ in lightness (${apart.toFixed(2)}:1)`);
   });
 }
 

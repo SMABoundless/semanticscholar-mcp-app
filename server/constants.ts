@@ -63,3 +63,13 @@ export const MAX_REFERENCES = 50;
 // so the check stops starting new look-ups after this long and reports the
 // rest as not yet checked.
 export const REFERENCE_CHECK_BUDGET_MS = 40_000;
+
+// cluster_papers groups this many papers unless told otherwise, and this many at most
+export const CLUSTER_DEFAULT_PAPERS = 200;
+export const CLUSTER_MAX_PAPERS = 500;
+/** The embedding field asked for: SPECTER2, not the older SPECTER the plain "embedding" field gives */
+export const EMBEDDING_FIELD = "embedding.specter_v2";
+/** Papers per request when embeddings are asked for: each is about 15 kB, and a reply may not exceed 10 MB */
+export const EMBEDDING_BATCH = 250;
+/** Embeddings are kept in memory so that regrouping the same papers asks for nothing: this many at most (about 3 kB each) */
+export const VECTORS_HELD = 3000;

@@ -7,7 +7,7 @@ import {
 } from "../constants.js";
 import type { AutocompleteOutput, BulkSearchOutput, PaperBatchOutput, PaperSearchOutput } from "../output-types.js";
 import {
-  type S2Page, type S2Paper, SEPARATOR, filterNotes, filtersLine, forList, num, offsetPage, pageLine, paperDetailText, paperEntry,
+  type S2Page, type S2Paper, LONG_LIST_NOTE, MORE_BY_ID, MORE_BY_OFFSET, boundedList, filterNotes, filtersLine, forList, num, offsetPage, pageLine, paperBrief, paperDetailText, paperEntry,
   s2PaperUrl, toPaper, toPaperDetail,
 } from "../services/papers.js";
 import { READ_ONLY_ANNOTATIONS, toolError, toolResult } from "../services/result.js";
@@ -21,7 +21,7 @@ export const PaperIdSchema = z.string().trim().min(1).describe(
 );
 
 // The filters the relevance search and the bulk search share
-const FILTERS = {
+export const FILTERS = {
   year: z.string().trim().optional().describe('Publication year or range: "2019", "2016-2020", "2010-" (2010 on) or "-2015" (up to 2015)'),
   publication_date: z.string().trim().optional().describe('Publication date range as start:end, each YYYY-MM-DD, YYYY-MM or YYYY; either end may be left out, e.g. "2019-03-05:2020-06", "2019-03:" or ":2020"'),
   venue: z.string().trim().optional().describe('Venue names, comma-separated, e.g. "Nature,Radiology" or "ACL". Semantic Scholar also knows ISO4 abbreviations such as "N. Engl. J. Med."'),
@@ -31,9 +31,9 @@ const FILTERS = {
   min_citation_count: z.number().int().min(0).optional().describe("Only papers cited at least this many times"),
 };
 
-type Filters = { year?: string; publication_date?: string; venue?: string; fields_of_study?: string; publication_types?: string; open_access_pdf: boolean; min_citation_count?: number };
+export type Filters = { year?: string; publication_date?: string; venue?: string; fields_of_study?: string; publication_types?: string; open_access_pdf: boolean; min_citation_count?: number };
 
-function filterParams(f: Filters): Record<string, string | number | boolean | undefined> {
+export function filterParams(f: Filters): Record<string, string | number | boolean | undefined> {
   return {
     year: f.year,
     publicationDateOrYear: f.publication_date,
@@ -46,13 +46,13 @@ function filterParams(f: Filters): Record<string, string | number | boolean | un
   };
 }
 
-const notesOf = (f: Filters) =>
+export const notesOf = (f: Filters) =>
   filterNotes([
     ["Year", f.year], ["Published", f.publication_date], ["Venue", f.venue], ["Field", f.fields_of_study], ["Type", f.publication_types],
     ["Open-access PDF only", f.open_access_pdf], ["Cited at least", f.min_citation_count],
   ]);
 
-const FILTER_ARGS = `  - year (string, optional): "2019", "2016-2020", "2010-" or "-2015"
+export const FILTER_ARGS = `  - year (string, optional): "2019", "2016-2020", "2010-" or "-2015"
   - publication_date (string, optional): a date range start:end, e.g. "2019-03-05:2020-06"
   - venue (string, optional): venue names, comma-separated
   - fields_of_study (string, optional): e.g. "Medicine,Biology"
@@ -105,7 +105,7 @@ Returns: a numbered list with title, authors, venue, year, citation count (and h
       if (page.next != null && page.next >= RELEVANCE_SEARCH_REACH) page.next = null;
       const output: PaperSearchOutput = { query, filters: notesOf(filters), page, papers: papers.map(forList) };
       const head = `## Paper search: "${query}"\n${filtersLine(output.filters)}${pageLine(page, "papers")}`;
-      return toolResult(papers.length > 0 ? `${head}\n\n${papers.map((p, i) => paperEntry(p, page.offset + i + 1)).join(SEPARATOR)}` : head, output);
+      return toolResult(papers.length > 0 ? `${head}\n\n${boundedList(papers, { first: page.offset + 1, full: paperEntry, brief: paperBrief, more: MORE_BY_OFFSET })}` : head, output);
     } catch (error) {
       return toolError(error);
     }
@@ -128,7 +128,7 @@ ${FILTER_ARGS}
   - limit (number): papers shown per page (1-${num(MAX_BULK_LIMIT)}, default 50)
   - token (string, optional) and offset (number): for paging; pass the values the previous page gave as its next page
 
-Returns: the number of matching papers and a numbered list. There is no relevance ranking and no TLDR here. Semantic Scholar hands matches over in batches of up to ${num(MAX_BULK_LIMIT)}; the whole batch is held for export, so export_papers with no IDs exports all of it, not only the page shown.`,
+Returns: the number of matching papers and a numbered list. There is no relevance ranking and no TLDR here. Semantic Scholar hands matches over in batches of up to ${num(MAX_BULK_LIMIT)}; the whole batch is held for export, so export_papers with no IDs exports all of it, not only the page shown. ${LONG_LIST_NOTE}`,
     inputSchema: z.object({
       query: z.string().trim().min(1).describe('Query in bulk-search syntax, e.g. ("citation intent" | "citation function") +classification -survey'),
       ...FILTERS,
@@ -163,7 +163,7 @@ Returns: the number of matching papers and a numbered list. There is no relevanc
           ? `Next page: ${next.token ? `token="${next.token}", ` : ""}offset=${next.offset}.`
           : "This is the last page.");
         if (batch.papers.length > papers.length) lines.push(`All ${num(batch.papers.length)} papers of the batch are held for export: export_papers with no IDs exports them.`);
-        lines.push("", papers.map((p, i) => paperEntry(p, offset + i + 1)).join(SEPARATOR));
+        lines.push("", boundedList(papers, { first: offset + 1, full: paperEntry, brief: paperBrief, more: MORE_BY_OFFSET }));
       } else {
         lines.push(batch.total > 0 ? "No papers on this page." : "No papers found.");
       }
@@ -263,7 +263,7 @@ Returns: title, authors with their author IDs, venue, dates, publication types, 
 Args:
   - paper_ids (string[]): IDs in any form paper_get accepts, mixed freely, e.g. ["DOI:10.18653/v1/N19-1361", "ARXIV:1706.03762", "PMID:19872477"]
 
-Returns: a numbered list in the same form as paper_search, in the order asked, and the IDs Semantic Scholar does not know.`,
+Returns: a numbered list in the same form as paper_search, in the order asked, and the IDs Semantic Scholar does not know. ${LONG_LIST_NOTE}`,
     inputSchema: z.object({ paper_ids: z.array(PaperIdSchema).min(1).max(BATCH_MAX_PAPERS).describe(`Paper IDs (1-${BATCH_MAX_PAPERS})`) }),
     annotations: READ_ONLY_ANNOTATIONS,
     _meta: { ui: { resourceUri: "ui://semanticscholar/paper-batch.html" } },
@@ -277,7 +277,7 @@ Returns: a numbered list in the same form as paper_search, in the order asked, a
       const output: PaperBatchOutput = { papers: papers.map(forList), not_found: notFound };
       const lines = [`## ${num(papers.length)} of ${num(ids.length)} papers found`];
       if (notFound.length > 0) lines.push(`Not known to Semantic Scholar: ${notFound.join(", ")}`);
-      if (papers.length > 0) lines.push("", papers.map((p, i) => paperEntry(p, i + 1)).join(SEPARATOR));
+      if (papers.length > 0) lines.push("", boundedList(papers, { full: paperEntry, brief: paperBrief, more: MORE_BY_ID }));
       return toolResult(lines.join("\n"), output);
     } catch (error) {
       return toolError(error);

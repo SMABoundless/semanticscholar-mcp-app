@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { S2Error, errorMessage, idPath, normalizePaperId, retryWait, throttle } from "../server/services/s2-client.js";
-import { LIST_ABSTRACT_CHARS, dropContained, filterNotes, forList, kindOf, offsetPage, pageLine, paperEntry, toAuthor, toCitation, toPaper, toPaperDetail } from "../server/services/papers.js";
+import { BRIEF_ENTRIES_CHARS, FULL_ENTRIES_CHARS, LIST_ABSTRACT_CHARS, boundedList, dropContained, filterNotes, forList, kindOf, offsetPage, pageLine, paperBrief, paperEntry, toAuthor, toCitation, toPaper, toPaperDetail } from "../server/services/papers.js";
 import { bibtexKey, csvCell, dedupePapers, exportFile, pageRange, surnameFirst, texEscape, toBibtex, toCsv, toRis } from "../server/services/export.js";
 import { readFullTextConfig } from "../server/services/full-text.js";
 import { groupSnippets } from "../server/tools/snippets.js";
@@ -178,6 +178,41 @@ test("a page knows where it sits, with or without a total", () => {
     [{ label: "Year", value: "2020-" }, { label: "Open-access PDF only", value: "yes" }, { label: "Cited at least", value: "0" }]);
 });
 
+test("a short list is written out whole, with nothing added", () => {
+  const items = ["a", "b", "c"];
+  const text = boundedList(items, { first: 11, full: (s, n) => `${n}. ${s}`, brief: (s, n) => `${n} ${s}`, more: "MORE" });
+  assert.equal(text, "11. a\n\n---\n\n12. b\n\n---\n\n13. c");
+});
+
+test("a long list is given in full, then in one line each, then counted, and says so first", () => {
+  const items = Array.from({ length: 1000 }, (_, i) => i);
+  const full = (i: number, n: number): string => `### ${n}. ${"x".repeat(990)}`;
+  const brief = (i: number, n: number): string => `${n}. ${"y".repeat(95)}`;
+  const text = boundedList(items, { first: 101, full, brief, more: "Ask for fewer." });
+  const inFull = (text.match(/^### /gm) ?? []).length;
+  const inBrief = (text.match(/^\d+\. y/gm) ?? []).length;
+  assert.equal(inFull, Math.floor(FULL_ENTRIES_CHARS / 1000), "full entries stop at their share");
+  assert.ok(inBrief > 100 && inBrief <= BRIEF_ENTRIES_CHARS / 95, `${inBrief} lines`);
+  const last = 100 + inFull + inBrief;
+  assert.ok(text.startsWith(`This list is too long to give whole: 101–${100 + inFull} in full, ${101 + inFull}–${last} in one line each, and ${last + 1}–1,100 are not listed here. Ask for fewer.`), text.slice(0, 200));
+  assert.match(text, new RegExp(`…and ${1000 - inFull - inBrief} more, not listed here\\.$`));
+  assert.ok(text.length < FULL_ENTRIES_CHARS + BRIEF_ENTRIES_CHARS + 2000, `${text.length} characters`);
+
+  // One entry longer than the whole share is still given, and the rest follow in lines
+  const huge = boundedList([1, 2, 3], { full: () => "z".repeat(FULL_ENTRIES_CHARS + 5), brief: (_, n) => `${n}. short`, more: "M" });
+  assert.ok(huge.startsWith("This list is too long to give whole: 1 in full, 2–3 in one line each. M"));
+  assert.match(huge, /In one line each:\n2\. short\n3\. short$/);
+});
+
+test("a paper in one line carries what is needed to ask for it", () => {
+  const p = toPaper(paper(4, { citationCount: 1284 }));
+  const line = paperBrief(p, 7, "influential");
+  assert.ok(line.startsWith(`7. ${p.title} (${p.year}) — `), line);
+  assert.match(line, / — cited 1,284 — influential — ID: `0{39}4`$/);
+  assert.doesNotMatch(line, /\n/);
+  assert.match(paperBrief(toPaper({ title: "A book outside the corpus" }), 1), /not in Semantic Scholar's corpus$/);
+});
+
 test("an author profile is shaped, with ORCID and DBLP where known", () => {
   const a = toAuthor(author(1, { externalIds: { ORCID: "0000-0002-1825-0097", DBLP: ["Ada Example"] }, affiliations: [" University of Examples ", ""] }));
   assert.deepEqual([a.id, a.orcid, a.dblp, a.affiliations], ["501", "0000-0002-1825-0097", "Ada Example", ["University of Examples"]]);
@@ -265,7 +300,7 @@ test("the words of a query are marked in a passage", () => {
 });
 
 test("every view has a page, a label and a folded summary", () => {
-  assert.equal(UI_FILES.length, 18);
+  assert.equal(UI_FILES.length, 19);
   for (const name of UI_FILES) {
     assert.ok(existsSync(new URL(`../ui/${name}.html`, import.meta.url)), `ui/${name}.html`);
     assert.ok(existsSync(new URL(`../ui/${name}.tsx`, import.meta.url)), `ui/${name}.tsx`);
