@@ -166,6 +166,7 @@ export function Workbench({ data, ctx, onNavigate }: WorkbenchProps) {
                 <li key={paper.id} class="numbered-item">
                   <PaperCard
                     paper={paper}
+                    ctx={ctx}
                     selected={selected.has(paper.id)}
                     onToggle={() => setSelected((s) => toggleSelected(s, paper.id))}
                     selectionFull={full}

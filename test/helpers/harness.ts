@@ -11,6 +11,7 @@ import { throttle } from "../../server/services/s2-client.js";
 import { clearStore } from "../../server/services/store.js";
 import { clearBulkBatch } from "../../server/tools/papers.js";
 import { clearCitationHeaders } from "../../server/tools/citations.js";
+import { referenceCheck } from "../../server/tools/references.js";
 
 export interface Call {
   method: string;
@@ -47,6 +48,7 @@ export async function startHarness(routes: Route[]): Promise<Harness> {
   const used = new Map<Route, number>();
   const realFetch = globalThis.fetch;
   const realThrottle = { ...throttle };
+  const realBudget = referenceCheck.budgetMs;
   // No waiting between requests or before a retry
   Object.assign(throttle, { spacingMs: 0, backoffMs: 0 });
   clearStore();
@@ -87,6 +89,7 @@ export async function startHarness(routes: Route[]): Promise<Harness> {
       await server.close();
       globalThis.fetch = realFetch;
       Object.assign(throttle, realThrottle);
+      referenceCheck.budgetMs = realBudget;
     },
   };
 }

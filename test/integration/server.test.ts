@@ -26,7 +26,7 @@ const papers = (from: number, to: number) => Array.from({ length: to - from + 1 
 test("every tool has a view, and every view is served", async () => {
   await withServer([], async h => {
     const { tools } = await h.client.listTools();
-    assert.equal(tools.length, 17);
+    assert.equal(tools.length, 18);
     const { resources } = await h.client.listResources();
     const served = new Set(resources.map(r => r.uri));
     for (const tool of tools) {
@@ -340,6 +340,138 @@ test("wrong input is refused before any request is made", async () => {
       const { result } = await call(h, name, args as Record<string, unknown>);
       assert.equal(result.isError, true, `${name} ${JSON.stringify(args)}`);
     }
+    assert.equal(h.calls.length, 0);
+  });
+});
+
+// ---------- check_references ----------
+
+const SCAFFOLDS = paper(1, {
+  title: "Structural Scaffolds for Citation Intent Classification in Scientific Publications", year: 2019,
+  authors: [{ authorId: "1", name: "Arman Cohan" }, { authorId: "2", name: "Waleed Ammar" }],
+});
+const ATTENTION = paper(2, { title: "Attention is All you Need", year: 2017, authors: [{ authorId: "3", name: "Ashish Vaswani" }], citationCount: 200000 });
+const APA = "Cohan, A., Ammar, W., van Zuylen, M., & Cady, F. (2019). Structural scaffolds for citation intent classification in scientific publications. In Proceedings of NAACL-HLT (pp. 3586–3596).";
+const VANCOUVER = "Vaswani A, Shazeer N, Parmar N, et al. Attention is all you need. Adv Neural Inf Process Syst. 2017;30:5998-6008.";
+const INVENTED = "Henderson, T., & Okafor, L. (2021). Transformer-based detection of fabricated citations in systematic reviews. Journal of Scholarly Verification, 14(2), 233–251.";
+
+test("check_references looks every identifier up in one request and compares titles", async () => {
+  const routes: Route[] = [
+    { name: "ids", match: post("/paper/batch"), reply: (c: any) => (c.body.ids as string[]).map(id => ({ "DOI:10.18653/v1/N19-1361": SCAFFOLDS, "ARXIV:1706.03762": ATTENTION } as Record<string, unknown>)[id] ?? null) },
+    { name: "title", match: get("/paper/search/match", { query: "Attention is all you need" }), reply: { data: [ATTENTION] } },
+  ];
+  await withServer(routes, async h => {
+    const { data, text } = await call(h, "check_references", { references: [
+      "10.18653/v1/N19-1361",
+      `${APA} https://doi.org/10.18653/v1/N19-1361`,
+      `${VANCOUVER} doi:10.18653/v1/N19-1361`,
+      "arXiv:1706.03762v5",
+      "10.9999/no-such-doi",
+      `${VANCOUVER} doi:10.9999/mistyped`,
+    ] });
+    assert.deepEqual(h.calls[0].body, { ids: ["DOI:10.18653/v1/N19-1361", "ARXIV:1706.03762", "DOI:10.9999/no-such-doi", "DOI:10.9999/mistyped"] });
+    assert.deepEqual(data.results.map((r: any) => [r.index, r.status, r.method]), [
+      [1, "matched", "doi"], [2, "matched", "doi"], [3, "possible", "doi"], [4, "matched", "arxiv"], [5, "not_found", null], [6, "likely", "title_match"],
+    ]);
+    assert.match(data.results[2].notes[0], /title does not match the citation/);
+    assert.deepEqual(data.results[4].notes, ["The DOI 10.9999/no-such-doi is not in Semantic Scholar."]);
+    assert.match(data.results[5].notes[0], /DOI 10\.9999\/mistyped is not in Semantic Scholar/);
+    assert.equal(data.results[5].paper.id, sha(2));
+    assert.deepEqual(data.summary, { total: 6, matched: 3, likely: 1, possible: 1, not_found: 1, unchecked: 0, errors: 0 });
+    assert.equal(h.calls.length, 2, "one request for the identifiers, one for the citation whose DOI is unknown");
+    assert.match(text, /6 references checked against Semantic Scholar\n3 found, 1 likely, 1 possible, 1 not found\./);
+    assert.match(text, /3\. \*\*Possible match, check it\*\*/);
+
+    // The papers found are held for export
+    const file = await call(h, "export_papers", { format: "ris", include_file: false });
+    assert.equal(file.data.records, 2);
+  });
+});
+
+test("check_references matches a citation by title, then by title and author, and gives up on an invented one", async () => {
+  const deep = paper(3, { title: "Deep learning", year: 2015, authors: [{ authorId: "5", name: "Yann LeCun" }], citationCount: 60000 });
+  const other = paper(4, { title: "Deep Learning", year: 2026, authors: [{ authorId: "6", name: "Someone Else" }], citationCount: 0 });
+  const routes: Route[] = [
+    { name: "match scaffolds", match: get("/paper/search/match", { query: /^Structural scaffolds/ }), reply: { data: [SCAFFOLDS] } },
+    { name: "match deep", match: get("/paper/search/match", { query: "Deep learning" }), reply: { data: [other] } },
+    { name: "search deep", match: get("/paper/search", { query: "Deep learning LeCun", limit: "5" }), reply: { total: 2, offset: 0, data: [other, deep] } },
+    { name: "match none", match: get("/paper/search/match"), reply: { error: "Title match not found" }, status: 404 },
+    { name: "search none", match: get("/paper/search"), reply: { total: 0, offset: 0, data: [] } },
+  ];
+  await withServer(routes, async h => {
+    const { data, text } = await call(h, "check_references", { first_index: 21, references: [
+      APA,
+      "LeCun Y, Bengio Y, Hinton G. Deep learning. Nature. 2015;521(7553):436-444.",
+      INVENTED,
+      "Smith 2019",
+    ] });
+    assert.deepEqual(data.results.map((r: any) => [r.index, r.status, r.method, r.paper?.id ?? null]), [
+      [21, "likely", "title_match", sha(1)],
+      [22, "possible", "search", sha(3)],
+      [23, "not_found", null, null],
+      [24, "not_found", null, null],
+    ]);
+    assert.match(data.results[1].notes.join(" "), /very short/, "the right Deep learning is found, and a two-word title is still flagged");
+    assert.deepEqual(data.results[3].notes, ["No title could be made out in this reference."]);
+    // 1 for the first; match + search for the second; match + search + a second title guess for the invented one; none for "Smith 2019"
+    assert.equal(h.calls.length, 1 + 2 + 3);
+    assert.ok(h.calls.every(c => c.url.pathname !== "/graph/v1/paper/batch"), "no identifiers, so no batch request");
+    assert.match(text, /Not found means nothing close enough is in Semantic Scholar/);
+    assert.match(text, /21\. \*\*Likely match\*\* \(title match 100%\)/);
+  });
+});
+
+test("check_references does not offer a namesake of a short title as a match", async () => {
+  const namesake = paper(4, { title: "Deep Learning", year: 2026, authors: [{ authorId: "6", name: "Someone Else" }], citationCount: 0 });
+  const routes: Route[] = [
+    { name: "match", match: get("/paper/search/match", { query: "Deep learning" }), reply: { data: [namesake] } },
+    { name: "search", match: get("/paper/search", { query: "Deep learning LeCun" }), reply: { total: 0, offset: 0, data: [] } },
+  ];
+  await withServer(routes, async h => {
+    const { data } = await call(h, "check_references", { references: ["LeCun Y, Bengio Y, Hinton G. Deep learning. Nature. 2015;521(7553):436-444."] });
+    assert.deepEqual([data.results[0].status, data.results[0].paper], ["not_found", null]);
+    assert.match(data.results[0].notes[0], /short title, but its authors and year differ/);
+  });
+});
+
+test("check_references stops starting look-ups when its time is up, and says what is left", async () => {
+  const { referenceCheck } = await import("../../server/tools/references.js");
+  const routes: Route[] = [{ name: "ids", match: post("/paper/batch"), reply: [SCAFFOLDS] }];
+  await withServer(routes, async h => {
+    referenceCheck.budgetMs = -1;
+    const { data, text, result } = await call(h, "check_references", { references: [APA, "10.18653/v1/N19-1361", VANCOUVER] });
+    assert.ok(!result.isError);
+    assert.deepEqual(data.results.map((r: any) => r.status), ["unchecked", "matched", "unchecked"], "identifiers are still looked up");
+    assert.equal(data.summary.unchecked, 2);
+    assert.match(text, /1 found, 0 likely, 0 possible, 0 not found, 2 not checked yet\./);
+    assert.match(text, /Call check_references again with references 1–3 \(first_index=1\)/);
+    assert.equal(h.calls.length, 1);
+  });
+});
+
+test("check_references reports the cause when nothing could be checked, and one failure among successes as a row", async () => {
+  const down: Route[] = [{ name: "down", match: get("/paper/search/match"), reply: { message: "Too Many Requests" }, status: 429 }];
+  await withServer(down, async h => {
+    const { result, text } = await call(h, "check_references", { references: [APA, VANCOUVER] });
+    assert.equal(result.isError, true);
+    assert.match(text, /refusing requests/);
+  });
+  const partly: Route[] = [
+    { name: "ok", match: get("/paper/search/match", { query: /^Structural/ }), reply: { data: [SCAFFOLDS] } },
+    { name: "bad", match: get("/paper/search/match"), reply: { error: "boom" }, status: 400 },
+  ];
+  await withServer(partly, async h => {
+    const { data } = await call(h, "check_references", { references: [APA, VANCOUVER] });
+    assert.deepEqual(data.results.map((r: any) => r.status), ["likely", "error"]);
+    assert.match(data.results[1].notes[0], /HTTP 400/);
+    assert.equal(data.summary.errors, 1);
+  });
+});
+
+test("check_references takes at most 50 references", async () => {
+  await withServer([], async h => {
+    const { result } = await call(h, "check_references", { references: Array.from({ length: 51 }, (_, i) => `10.1234/example.${i}`) });
+    assert.equal(result.isError, true);
     assert.equal(h.calls.length, 0);
   });
 });

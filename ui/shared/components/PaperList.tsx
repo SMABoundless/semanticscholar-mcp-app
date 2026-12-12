@@ -51,6 +51,7 @@ export function PaperList({ papers, ctx, emptyMessage, start = 1, whole, childre
           <li key={paper.id || `${i}-${paper.title}`} class="numbered-item">
             <PaperCard
               paper={paper}
+              ctx={ctx}
               selected={selected.has(paper.id)}
               onToggle={paper.id ? () => setSelected((s) => toggleSelected(s, paper.id)) : undefined}
               selectionFull={full}

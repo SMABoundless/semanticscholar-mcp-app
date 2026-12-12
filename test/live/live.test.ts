@@ -75,6 +75,11 @@ test("paper_get reads a bare DOI, an arXiv address and a Semantic Scholar page a
   assert.equal(byArxiv.id, SCAFFOLDS);
   const byPage = await call("paper_get", { paper_id: `https://www.semanticscholar.org/paper/Structural-Scaffolds/${SCAFFOLDS}` });
   assert.equal(byPage.id, SCAFFOLDS);
+  // Semantic Scholar wants a PubMed Central ID without its "PMC"
+  // The record can carry another of the article's PMC numbers, so the title is what is checked.
+  const byPmc = await call("paper_get", { paper_id: "PMC2323736" });
+  assert.match(byPmc.title, /gelatin/i);
+  assert.match(byPmc.pmcid, /^PMC\d+$/);
 });
 
 test("paper_batch reports what was not found", async () => {
@@ -164,4 +169,28 @@ test("export_papers: the last results, and papers by ID", async () => {
   assert.ok(byId.content.includes("@"));
   const csv = await call("export_papers", { format: "csv", paper_ids: [SCAFFOLDS], include_abstracts: false });
   assert.ok(csv.content.startsWith("s2_paper_id,"));
+});
+
+test("check_references: real, altered and invented references", async () => {
+  const out = await call("check_references", { references: [
+    "10.18653/v1/N19-1361",
+    "Cohan, A., Ammar, W., van Zuylen, M., & Cady, F. (2019). Structural scaffolds for citation intent classification in scientific publications. In Proceedings of NAACL-HLT (pp. 3586–3596).",
+    "Vaswani A, Shazeer N, Parmar N, et al. Attention is all you need. Adv Neural Inf Process Syst. 2017;30:5998-6008.",
+    "Devlin, Jacob, et al. “BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding.” Proceedings of NAACL-HLT, 2019, pp. 4171–86.",
+    "[7] K. He, X. Zhang, S. Ren, and J. Sun, \"Deep residual learning for image recognition,\" in Proc. IEEE CVPR, 2016, pp. 770-778.",
+    "Henderson, T., & Okafor, L. (2021). Transformer-based detection of fabricated citations in systematic reviews. Journal of Scholarly Verification, 14(2), 233–251.",
+    "Vaswani A, Shazeer N, Parmar N, et al. Attention is all you need. Adv Neural Inf Process Syst. 2017. doi:10.18653/v1/N19-1361",
+    "Cohan, A., Ammar, W., van Zuylen, M., & Cady, F. (2012). Structural scaffolds for citation intent classification in scientific publications.",
+    "arXiv:2004.07180",
+    "PMC2323736",
+  ] });
+  const got = out.results.map((r: any) => [r.status, r.method]);
+  assert.deepEqual(got.slice(0, 5), [["matched", "doi"], ["likely", "title_match"], ["likely", "title_match"], ["likely", "title_match"], ["likely", "title_match"]]);
+  assert.equal(out.results[1].paper.id, SCAFFOLDS);
+  assert.equal(out.results[5].status, "not_found", "an invented reference is not found");
+  assert.equal(out.results[6].status, "possible", "a DOI that leads to a different paper is flagged");
+  assert.match(out.results[6].notes[0], /title does not match/);
+  assert.equal(out.results[7].status, "possible", "a wrong year is flagged");
+  assert.deepEqual(got.slice(8), [["matched", "arxiv"], ["matched", "pmcid"]]);
+  assert.equal(out.summary.total, 10);
 });

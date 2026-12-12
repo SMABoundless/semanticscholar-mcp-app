@@ -7,7 +7,7 @@ import { SelectionBar } from "./SelectionBar";
 import { formatNumber } from "../utils/format";
 import { MAX_SELECTED, toggleSelected } from "../utils/selection";
 
-type Show = "all" | "background" | "methodology" | "result" | "influential" | "with_context";
+export type Show = "all" | "background" | "methodology" | "result" | "influential" | "with_context";
 
 const INTENT_LABEL: Record<string, string> = { background: "Background", methodology: "Methodology", result: "Result" };
 const INTENT_MEANS: Record<string, string> = {
@@ -19,7 +19,7 @@ const INTENT_MEANS: Record<string, string> = {
 /** Passages shown before "more" */
 const CONTEXTS_SHOWN = 2;
 /** The most one request can fetch */
-const MOST = 1000;
+export const MOST = 1000;
 
 const keeps = (c: CitationOutput, show: Show): boolean =>
   show === "all" ? true : show === "influential" ? c.influential : show === "with_context" ? c.contexts.length > 0 : c.intents.includes(show);
@@ -54,6 +54,12 @@ interface CitationListProps {
   /** Fetches another page, or the same page with more on it. Undefined when the host does not let the view call tools. */
   onNavigate?: (changes: Record<string, unknown>) => void;
   busy: boolean;
+  /** Which citations to show to begin with: "influential" when the list was opened from an influential-citations count */
+  initialShow?: Show;
+  /** True when the list sits inside another paper's card. Its own cards then do not open further lists. */
+  nested?: boolean;
+  /** Closes the list, when it was opened in place */
+  onClose?: () => void;
 }
 
 /**
@@ -61,8 +67,8 @@ interface CitationListProps {
  * for. The counts and the filter work on the citations fetched, so fetching
  * more makes them tell more.
  */
-export function CitationList({ data, ctx, onNavigate, busy }: CitationListProps) {
-  const [show, setShow] = useState<Show>("all");
+export function CitationList({ data, ctx, onNavigate, busy, initialShow = "all", nested, onClose }: CitationListProps) {
+  const [show, setShow] = useState<Show>(initialShow);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set<string>());
   const { citations, paper, page, direction } = data;
   const citing = direction === "citations";
@@ -162,6 +168,7 @@ export function CitationList({ data, ctx, onNavigate, busy }: CitationListProps)
               <li key={c.paper.id || `${i}-${c.paper.title}`} class="numbered-item">
                 <PaperCard
                   paper={c.paper}
+                  ctx={nested ? undefined : ctx}
                   selected={selected.has(c.paper.id)}
                   onToggle={c.paper.id ? () => setSelected((s) => toggleSelected(s, c.paper.id)) : undefined}
                   selectionFull={full}
@@ -179,9 +186,19 @@ export function CitationList({ data, ctx, onNavigate, busy }: CitationListProps)
               </li>
             ))}
           </ol>
+          {visible.length === 0 && (
+            <p class="muted" role="status">
+              {busy ? "Fetching more…" : `None of the ${formatNumber(data.fetched)} fetched is of this kind.${canFetchMore ? " Fetching more may find some." : ""}`}
+            </p>
+          )}
         </>
       )}
       <Pager page={page} onNavigate={onNavigate} busy={busy} />
+      {onClose && (
+        <div class="button-row">
+          <button type="button" class="link-button" onClick={onClose}>Close this list</button>
+        </div>
+      )}
     </div>
   );
 }
