@@ -1,0 +1,258 @@
+// The structured data each tool returns alongside its text. The views are
+// type-checked against these, so a field renamed here is caught at build time.
+
+/** A link to full text through a library: LibKey, or the link resolver the installation names. */
+export interface FullTextLink {
+  url: string;
+  /** What the destination is called, e.g. "LibKey" or "Example University Library" */
+  via: string;
+}
+
+export interface PaperAuthor {
+  /** Semantic Scholar author ID; null when the author has no profile */
+  id: string | null;
+  name: string;
+}
+
+/** One paper, as lists and cards show it. */
+export interface PaperOutput {
+  /** Semantic Scholar paper ID: 40 hexadecimal characters */
+  id: string;
+  corpus_id: number | null;
+  title: string;
+  authors: PaperAuthor[];
+  year: number | null;
+  /** YYYY-MM-DD when Semantic Scholar knows the day */
+  publication_date: string | null;
+  /** Journal or conference name */
+  venue: string | null;
+  /** "journal" or "conference", when the venue is one Semantic Scholar knows */
+  venue_type: string | null;
+  volume: string | null;
+  pages: string | null;
+  /** Semantic Scholar's publication types, e.g. JournalArticle, Review, Conference */
+  types: string[];
+  fields_of_study: string[];
+  citation_count: number;
+  /** Citations in which this paper strongly shaped the citing one; null when not asked for */
+  influential_citation_count: number | null;
+  reference_count: number | null;
+  doi: string | null;
+  arxiv: string | null;
+  pmid: string | null;
+  pmcid: string | null;
+  /** The paper's page on semanticscholar.org */
+  url: string;
+  open_access: boolean;
+  /** An open-access PDF, when Semantic Scholar knows one */
+  pdf_url: string | null;
+  /** Full text through a library. Null when the paper has no DOI, or links are off. */
+  full_text: FullTextLink | null;
+  /** Semantic Scholar's one-sentence machine summary */
+  tldr: string | null;
+  /** In a list, a long abstract is cut short; one paper on its own carries all of it, and so does an export */
+  abstract: string | null;
+  abstract_truncated: boolean;
+}
+
+/** One paper with everything Semantic Scholar holds about it. */
+export interface PaperDetailOutput extends PaperOutput {
+  /** Every identifier Semantic Scholar has for the paper, e.g. { name: "DBLP", value: "conf/nips/..." } */
+  external_ids: { name: string; value: string }[];
+  /** Fields of study with where each came from: "external" or Semantic Scholar's own model */
+  s2_fields_of_study: { category: string; source: string }[];
+  /** Semantic Scholar's own BibTeX entry for the paper */
+  bibtex: string | null;
+  /** "fulltext", "abstract" or "none": how much of the paper's text Semantic Scholar holds */
+  text_availability: string | null;
+  /** The licence of the open-access copy, e.g. "CCBY" */
+  license: string | null;
+  /** For a title match: the title that was looked up, and how well it matched */
+  matched: { query: string; score: number | null } | null;
+}
+
+/** Where a page sits in a list paged by offset. Offsets count from 0. */
+export interface OffsetPage {
+  /** Null when Semantic Scholar does not say how many there are */
+  total: number | null;
+  offset: number;
+  /** Items on this page */
+  count: number;
+  /** Items asked for per page */
+  limit: number;
+  /** The `offset` for the next page, or null on the last page */
+  next: number | null;
+}
+
+/** Filters a search was run with, as label and value, e.g. { label: "Year", value: "2020-2024" } */
+export interface FilterNote {
+  label: string;
+  value: string;
+}
+
+export interface PaperSearchOutput {
+  query: string;
+  filters: FilterNote[];
+  page: OffsetPage;
+  papers: PaperOutput[];
+}
+
+export interface BulkSearchOutput {
+  query: string;
+  filters: FilterNote[];
+  sort: string;
+  /** Papers matching the query, which may be millions */
+  total: number;
+  /** Semantic Scholar hands the matches over in batches of up to 1,000; this is how many the current batch holds */
+  batch_size: number;
+  /** Where this page starts within the batch, and how many papers it holds */
+  offset: number;
+  count: number;
+  /** The `token` and `offset` that fetch the next page; null when there are no more */
+  next: { token: string | null; offset: number } | null;
+  papers: PaperOutput[];
+}
+
+export interface PaperBatchOutput {
+  papers: PaperOutput[];
+  /** IDs asked for that Semantic Scholar does not know */
+  not_found: string[];
+}
+
+export interface AutocompleteOutput {
+  query: string;
+  matches: { id: string; title: string; authors_year: string | null; url: string }[];
+}
+
+/** One passage in which a paper is cited, with what the citation is for. */
+export interface CitationContext {
+  text: string;
+  /** Any of: background, methodology, result */
+  intents: string[];
+}
+
+/** One citation: the paper at the other end, and what Semantic Scholar read from the citing text. */
+export interface CitationOutput {
+  paper: PaperOutput;
+  /** True when the cited paper strongly shaped the citing one */
+  influential: boolean;
+  intents: string[];
+  contexts: CitationContext[];
+}
+
+export interface CitationsOutput {
+  /** citations: papers that cite the paper. references: papers it cites. */
+  direction: "citations" | "references";
+  /** The paper whose citations or references these are */
+  paper: Pick<PaperOutput, "id" | "title" | "year" | "citation_count" | "influential_citation_count" | "reference_count" | "url">;
+  page: OffsetPage;
+  /** The filters applied to this page, after it was fetched */
+  filter: { intent: string | null; influential_only: boolean };
+  /** How many were fetched for this page, before the filters */
+  fetched: number;
+  /** Among those fetched: how many carry each intent, are influential, and have any citing text */
+  counts: { background: number; methodology: number; result: number; influential: number; with_context: number };
+  citations: CitationOutput[];
+}
+
+export interface AuthorOutput {
+  id: string;
+  name: string;
+  affiliations: string[];
+  homepage: string | null;
+  /** The author's page on semanticscholar.org */
+  url: string;
+  paper_count: number;
+  citation_count: number;
+  h_index: number;
+  orcid: string | null;
+  dblp: string | null;
+}
+
+export interface AuthorSearchOutput {
+  query: string;
+  page: OffsetPage;
+  authors: AuthorOutput[];
+}
+
+export interface AuthorBatchOutput {
+  authors: AuthorOutput[];
+  not_found: string[];
+}
+
+export interface PaperAuthorsOutput {
+  paper: { id: string; title: string | null };
+  page: OffsetPage;
+  authors: AuthorOutput[];
+}
+
+export interface AuthorPapersOutput {
+  author: { id: string; name: string | null; paper_count: number | null };
+  page: OffsetPage;
+  papers: PaperOutput[];
+}
+
+/** A paper used to steer recommendations. */
+export interface SeedPaper {
+  id: string;
+  title: string | null;
+  year: number | null;
+}
+
+export interface RecommendationsOutput {
+  /** paper: similar to one paper. lists: steered by papers to move towards and away from. */
+  mode: "paper" | "lists";
+  /** For one paper: the pool searched, "recent" or "all-cs" */
+  pool: string | null;
+  positive: SeedPaper[];
+  negative: SeedPaper[];
+  papers: PaperOutput[];
+}
+
+export interface SnippetOutput {
+  text: string;
+  /** Where in the paper the passage is from: title, abstract or body */
+  kind: string | null;
+  /** The heading of the section it sits in */
+  section: string | null;
+  /** How well it matches the query, 0 to 1 */
+  score: number | null;
+}
+
+/** The passages found in one paper. */
+export interface SnippetGroup {
+  /** "CorpusId:123", which every tool taking a paper ID accepts */
+  id: string;
+  corpus_id: string;
+  title: string;
+  authors: string[];
+  url: string;
+  /** The licence and open-access status of the copy the passages are from */
+  license: string | null;
+  oa_status: string | null;
+  snippets: SnippetOutput[];
+}
+
+export interface SnippetSearchOutput {
+  query: string;
+  filters: FilterNote[];
+  /** Passages returned */
+  count: number;
+  /** Papers they come from, best passage first */
+  groups: SnippetGroup[];
+}
+
+export interface ExportOutput {
+  format: "ris" | "bibtex" | "csv";
+  filename: string;
+  mime_type: string;
+  content: string;
+  records: number;
+  abstracts: boolean;
+  /** Repeats of a paper already in the file, left out */
+  duplicates_removed: number;
+  /** IDs asked for that Semantic Scholar does not know */
+  not_found: string[];
+  /** ISO date and time of the export */
+  exported_at: string;
+}

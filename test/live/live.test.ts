@@ -1,0 +1,167 @@
+// Every tool once against the real Semantic Scholar API: `npm run test:live`.
+//
+// Not part of `npm test`: it needs the network, and without an API key the
+// shared allowance is often used up. Set SEMANTICSCHOLAR_API_KEY to run it.
+// It checks what only the real service can confirm — that the fields and
+// filters each tool sends are accepted, and that replies have the shape the
+// views read.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
+import { createServer } from "../../server/create-server.js";
+import { apiKey } from "../../server/services/s2-client.js";
+
+const SCAFFOLDS = "95ebe37c856e914b760bc5db63561f461ec444cc"; // Cohan et al. 2019, "Structural Scaffolds for Citation Intent Classification…"
+const SPECTER = "ARXIV:2004.07180";
+const COHAN = "2527954";
+
+let client: Client;
+let close: () => Promise<void>;
+
+before(async () => {
+  if (!apiKey()) console.warn("No API key set: expect refusals for going too fast.");
+  const server = createServer();
+  client = new Client({ name: "live-test", version: "1.0.0" });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(b), client.connect(a)]);
+  close = async () => { await client.close(); await server.close(); };
+});
+after(() => close());
+
+async function call<T = any>(name: string, args: Record<string, unknown>): Promise<T> {
+  const result = await client.callTool({ name, arguments: args });
+  const text = ((result.content ?? []) as { text?: string }[]).map(c => c.text ?? "").join("\n");
+  assert.ok(!result.isError, `${name} failed: ${text}`);
+  return result.structuredContent as T;
+}
+
+test("paper_search: every filter is accepted, and results carry a TLDR", async () => {
+  const out = await call("paper_search", {
+    query: "citation intent classification", year: "2018-", fields_of_study: "Computer Science",
+    publication_types: "JournalArticle,Conference", open_access_pdf: true, min_citation_count: 5, limit: 5,
+  });
+  assert.ok(out.page.total > 0 && out.papers.length > 0);
+  assert.ok(out.papers.every((p: any) => p.year >= 2018 && p.citation_count >= 5 && p.open_access));
+  assert.ok(out.papers.some((p: any) => p.tldr), "at least one TLDR");
+  const dated = await call("paper_search", { query: "citation intent", publication_date: "2020-01-01:2021-12-31", venue: "ACL", limit: 3 });
+  assert.ok(dated.papers.every((p: any) => p.year === 2020 || p.year === 2021));
+});
+
+test("paper_search_bulk: boolean syntax and sorting", async () => {
+  const out = await call("paper_search_bulk", { query: '"citation intent" + classification', sort: "citationCount:desc", limit: 5 });
+  assert.ok(out.total > 5);
+  assert.equal(out.papers.length, 5);
+  const counts = out.papers.map((p: any) => p.citation_count);
+  assert.deepEqual(counts, [...counts].sort((x, y) => y - x));
+  const next = await call("paper_search_bulk", { query: '"citation intent" + classification', sort: "citationCount:desc", limit: 5, offset: 5 });
+  assert.notEqual(next.papers[0].id, out.papers[0].id);
+});
+
+test("paper_match and paper_autocomplete find a paper by its title", async () => {
+  const out = await call("paper_match", { query: "Structural Scaffolds for Citation Intent Classification in Scientific Publications" });
+  assert.equal(out.id, SCAFFOLDS);
+  assert.ok(out.matched.score > 0);
+  assert.ok(out.bibtex && out.tldr);
+  const auto = await call("paper_autocomplete", { query: "structural scaffolds for citation int" });
+  assert.ok(auto.matches.some((m: any) => m.id === SCAFFOLDS));
+});
+
+test("paper_get reads a bare DOI, an arXiv address and a Semantic Scholar page address", async () => {
+  const byDoi = await call("paper_get", { paper_id: "10.18653/v1/N19-1361" });
+  assert.equal(byDoi.id, SCAFFOLDS);
+  assert.ok(byDoi.bibtex.startsWith("@"));
+  assert.ok(byDoi.tldr && byDoi.abstract && byDoi.s2_fields_of_study.length > 0);
+  const byArxiv = await call("paper_get", { paper_id: "https://arxiv.org/abs/1904.01608" });
+  assert.equal(byArxiv.id, SCAFFOLDS);
+  const byPage = await call("paper_get", { paper_id: `https://www.semanticscholar.org/paper/Structural-Scaffolds/${SCAFFOLDS}` });
+  assert.equal(byPage.id, SCAFFOLDS);
+});
+
+test("paper_batch reports what was not found", async () => {
+  const out = await call("paper_batch", { paper_ids: ["10.18653/v1/N19-1361", SPECTER, "DOI:10.9999/no-such-paper-xyz"] });
+  assert.equal(out.papers.length, 2);
+  assert.deepEqual(out.not_found, ["DOI:10.9999/no-such-paper-xyz"]);
+  // When every ID is unknown Semantic Scholar refuses the request; the tool still answers
+  const none = await call("paper_batch", { paper_ids: ["DOI:10.9999/no-such-paper-xyz"] });
+  assert.deepEqual([none.papers.length, none.not_found.length], [0, 1]);
+});
+
+test("paper_citations: passages, intents and the date filter", async () => {
+  const out = await call("paper_citations", { paper_id: SCAFFOLDS, limit: 200 });
+  assert.equal(out.paper.id, SCAFFOLDS);
+  assert.ok(out.paper.citation_count > 300);
+  assert.equal(out.citations.length, 200);
+  assert.ok(out.counts.with_context > 0 && out.counts.background > 0 && out.counts.influential > 0);
+  const withText = out.citations.find((c: any) => c.contexts.length > 0);
+  assert.ok(withText.contexts[0].text.length > 20);
+  assert.ok(out.citations.some((c: any) => c.paper.abstract), "citing papers carry abstracts");
+  const recent = await call("paper_citations", { paper_id: SCAFFOLDS, limit: 300, publication_date: "2021-01-01:2022-12-31", intent: "methodology" });
+  assert.equal(recent.page.total, null, "no total is known for a date range");
+  assert.ok(recent.citations.length > 0 && recent.citations.length < recent.fetched);
+  assert.ok(recent.citations.every((c: any) => [2021, 2022].includes(c.paper.year) && c.intents.includes("methodology")));
+});
+
+test("paper_references: what a paper cites, and how", async () => {
+  const out = await call("paper_references", { paper_id: SCAFFOLDS, limit: 100 });
+  assert.ok(out.citations.length > 20);
+  assert.ok(out.counts.with_context > 0);
+  const influential = await call("paper_references", { paper_id: SCAFFOLDS, influential_only: true });
+  assert.ok(influential.citations.length > 0 && influential.citations.every((c: any) => c.influential));
+});
+
+test("authors: search, profile, several at once, papers, and a paper's authors", async () => {
+  const found = await call("author_search", { query: "Arman Cohan", limit: 5 });
+  assert.ok(found.authors.length > 0);
+  const one = await call("author_get", { author_id: `https://www.semanticscholar.org/author/Arman-Cohan/${COHAN}` });
+  assert.equal(one.id, COHAN);
+  assert.ok(one.h_index > 20);
+  const many = await call("author_batch", { author_ids: [COHAN, "145585097", "999999999999"] });
+  assert.equal(many.authors.length, 2);
+  assert.deepEqual(many.not_found, ["999999999999"]);
+  const none = await call("author_batch", { author_ids: ["999999999999"] });
+  assert.deepEqual([none.authors.length, none.not_found.length], [0, 1]);
+  const papers = await call("author_papers", { author_id: COHAN, publication_date: "2023-01-01:", limit: 20 });
+  assert.ok(papers.papers.length > 0 && papers.papers.every((p: any) => p.year >= 2023));
+  assert.equal(papers.author.id, COHAN);
+  const authors = await call("paper_authors", { paper_id: SCAFFOLDS });
+  assert.ok(authors.authors.some((a: any) => a.id === COHAN));
+});
+
+test("recommendations: from one paper, and from lists", async () => {
+  const one = await call("recommendations_for_paper", { paper_id: SCAFFOLDS, from: "all-cs", limit: 5 });
+  assert.equal(one.papers.length, 5);
+  assert.equal(one.positive[0].id, SCAFFOLDS);
+  const lists = await call("recommendations_from_lists", { positive_paper_ids: [SCAFFOLDS, SPECTER], negative_paper_ids: ["ARXIV:1706.03762"], limit: 5 });
+  assert.ok(lists.papers.length > 0);
+  assert.equal(lists.positive.length, 2);
+  assert.ok(lists.positive.every((s: any) => s.title));
+});
+
+test("snippet_search: passages, and every filter is accepted", async () => {
+  const out = await call("snippet_search", { query: "how are citation intents classified with scaffolds", limit: 10 });
+  assert.ok(out.count > 0 && out.groups.length > 0);
+  assert.ok(out.groups[0].snippets[0].text.length > 20);
+  assert.match(out.groups[0].id, /^CorpusId:\d+$/);
+  const filtered = await call("snippet_search", {
+    query: "citation intent classification", limit: 5, year: "2019-", fields_of_study: "Computer Science", min_citation_count: 10,
+    venue: "ACL,NAACL,EMNLP", inserted_before: "2026-01-01",
+  });
+  assert.ok(filtered.groups.length >= 0);
+  const within = await call("snippet_search", { query: "structural scaffolds", limit: 5, paper_ids: [SCAFFOLDS] });
+  assert.ok(within.groups.length <= 1);
+  const byAuthor = await call("snippet_search", { query: "citation intent", limit: 5, authors: "Arman Cohan", publication_date: "2019-01-01:2020-12-31" });
+  assert.ok(byAuthor.groups.length >= 0);
+});
+
+test("export_papers: the last results, and papers by ID", async () => {
+  await call("paper_search", { query: "scientific document representation citation-informed transformers", limit: 3 });
+  const last = await call("export_papers", { format: "ris" });
+  assert.equal(last.records, 3);
+  assert.ok(last.content.startsWith("TY  - "));
+  const byId = await call("export_papers", { format: "bibtex", paper_ids: [SCAFFOLDS, SPECTER, "DOI:10.9999/no-such-paper-xyz"] });
+  assert.equal(byId.records, 2);
+  assert.deepEqual(byId.not_found, ["DOI:10.9999/no-such-paper-xyz"]);
+  assert.ok(byId.content.includes("@"));
+  const csv = await call("export_papers", { format: "csv", paper_ids: [SCAFFOLDS], include_abstracts: false });
+  assert.ok(csv.content.startsWith("s2_paper_id,"));
+});

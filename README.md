@@ -1,0 +1,186 @@
+# Semantic Scholar MCP App
+
+An MCP server for [Semantic Scholar](https://www.semanticscholar.org/), the Allen Institute for AI's index of more than 200 million scholarly papers, with interactive views for hosts that support [MCP Apps](https://modelcontextprotocol.io).
+
+Ask your assistant to search for papers, read one, see who cites it and what for, search inside the text of papers, get recommendations from papers you like and dislike, look up authors, or export results to Zotero or LaTeX. In hosts that render MCP Apps, such as Claude Desktop and claude.ai, each answer also appears as a view with result cards, filters, paging and export buttons. In hosts that don't, such as Claude Code, the same tools work as ordinary text tools.
+
+This is an unofficial app. It is not affiliated with or endorsed by Semantic Scholar or the Allen Institute for AI. Ai2 publishes its own MCP server, the [Asta Scientific Corpus Tool](https://allenai.org/asta/resources/mcp), which covers search, citations and passages without views.
+
+## What Semantic Scholar offers that other indexes do not
+
+- **What a citation is for.** For each citing paper: the passages in which the citation occurs, whether each uses the cited paper as background, for its method or to compare results, and whether the cited paper was influential for the citing one.
+- **Search inside papers.** Passages from the titles, abstracts and body text of papers, not only their records.
+- **Recommendations.** Papers like one paper, or steered by a list of papers to resemble and a list to avoid.
+- **A one-sentence summary** (TLDR) of most papers, written by Semantic Scholar's model.
+
+## Tools
+
+| Tool | What it does |
+|---|---|
+| `paper_search` | Relevance search in plain words, with filters; the first 1,000 results can be reached |
+| `paper_search_bulk` | Boolean search (`+`, `|`, `-`, quoted phrases, `*`) with sorting by citations or date; up to 10 million results, 1,000 at a time |
+| `paper_match` | The one paper whose title best matches a title |
+| `paper_autocomplete` | Suggestions from the start of a title |
+| `paper_get` | One paper in full: TLDR, abstract, identifiers, fields of study, open-access copy, Semantic Scholar's BibTeX |
+| `paper_batch` | Up to 500 papers by ID in one request |
+| `paper_citations` | Papers that cite a paper, with intents, influence and citing passages |
+| `paper_references` | Papers a paper cites, with the same |
+| `paper_authors` | The author profiles of a paper's authors |
+| `author_search` | Author profiles by name |
+| `author_get` | One author profile: h-index, paper and citation counts, affiliations, ORCID |
+| `author_batch` | Up to 1,000 author profiles by ID |
+| `author_papers` | An author's papers |
+| `recommendations_for_paper` | Papers similar to one paper |
+| `recommendations_from_lists` | Papers like a list of examples and unlike a second list |
+| `snippet_search` | Passages from inside papers that answer a question |
+| `export_papers` | RIS, BibTeX or CSV of the last results, or of papers named by ID |
+
+All tools are read-only.
+
+A paper can be named by its Semantic Scholar ID, or by `DOI:`, `ARXIV:`, `PMID:`, `PMCID:`, `ACL:`, `MAG:`, `CorpusId:` or `URL:` followed by the identifier. A bare DOI, a `doi.org`, arXiv or PubMed address, and a Semantic Scholar page address are recognised too.
+
+Search filters: `year` (`2019`, `2016-2020`, `2010-`, `-2015`), `publication_date` (`2020-06:2021`), `venue`, `fields_of_study`, `publication_types`, `open_access_pdf` and `min_citation_count`. Lists are comma-separated.
+
+Things to know:
+
+- **Semantic Scholar gives no total for citations**, so a view shows the paper's own citation count and how many have been fetched. The intent and influence filters apply to what has been fetched; fetch up to 1,000 at once to filter well. The newest citing papers often have no citing text yet.
+- **TLDRs come with relevance search, single papers and batches** only. Semantic Scholar does not supply them with bulk search, citations, an author's papers or recommendations.
+- **Author profiles are built automatically.** One person's papers can be split across several profiles, and the counts cover a profile, not a person.
+- **Passage search covers papers whose text Semantic Scholar holds**, which is mostly open-access papers.
+
+## The views
+
+| View | Shown for | What you can do in it |
+|---|---|---|
+| Papers | the two searches, `paper_batch`, `author_papers` | Page, switch the open-access filter, re-sort a bulk search, open abstracts, tick papers across pages and export them, follow links to the open PDF, full text through your library and the DOI |
+| Paper | `paper_get`, `paper_match` | Read the TLDR and abstract, copy identifiers and BibTeX, export, and open the paper's citations, references or similar papers in place |
+| Citations | `paper_citations`, `paper_references` | See how many citations serve each purpose, show only one purpose or only influential ones, read the citing passages, fetch up to 1,000, export |
+| Passages | `snippet_search` | Read passages grouped by paper with the query's words marked, export the papers |
+| Recommendations | the two recommendation tools | Mark papers "More like this" or "Less like this", then ask again with the lists built up |
+| Authors | the author tools, `paper_authors` | Compare profiles, open a profile's papers, copy IDs |
+| Titles | `paper_autocomplete` | Open a suggestion |
+| Export | `export_papers` | Download the file or copy its text |
+
+Views arrive folded to one labelled line, so a conversation with many results stays readable; press a line to open it. Nothing is fetched in the background: a view asks Semantic Scholar for more only when you press something. The views carry no Semantic Scholar or Ai2 logo, and say "Unofficial app" in their header.
+
+## Requirements
+
+- Node.js 22 or later
+- A Semantic Scholar API key is optional but recommended. Without one, every user of the API shares one allowance and requests are often refused. [Keys are free](https://www.semanticscholar.org/product/api#api-key-form).
+
+## Install
+
+```bash
+git clone https://github.com/SMABoundless/semanticscholar-mcp-app.git
+cd semanticscholar-mcp-app
+npm install
+npm run build
+```
+
+## Use with Claude Desktop
+
+Add this to `claude_desktop_config.json` (on macOS: `~/Library/Application Support/Claude/`), then restart Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "semantic-scholar": {
+      "command": "node",
+      "args": ["/absolute/path/to/semanticscholar-mcp-app/dist/server/index.js"],
+      "env": {
+        "SEMANTICSCHOLAR_API_KEY": "your-key"
+      }
+    }
+  }
+}
+```
+
+If another Semantic Scholar server is also configured, remove it or give this one a different name: several of the tool names are the same.
+
+## Use with Claude Code
+
+```bash
+claude mcp add semantic-scholar -e SEMANTICSCHOLAR_API_KEY=your-key -- node /absolute/path/to/semanticscholar-mcp-app/dist/server/index.js
+```
+
+## Configuration
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `SEMANTICSCHOLAR_API_KEY` | Your Semantic Scholar API key (`S2_API_KEY` is read too) | none |
+| `VIEWS_START` | Whether views arrive `folded` or `open` | `folded` |
+| `FULL_TEXT_LINKS` | Where "Full text" links go: `libkey`, `resolver` or `off` | `libkey`, or `resolver` when `LINK_RESOLVER_URL` is set |
+| `LIBKEY_LIBRARY_ID` | Your library's LibKey number, to skip LibKey's "choose your library" step | none |
+| `LINK_RESOLVER_URL` | Your library's link resolver or proxy; see [Full-text links](#full-text-links) | none |
+| `FULL_TEXT_LINK_NAME` | What the link's destination is called, e.g. `Example University Library` | `LibKey`, or `library link resolver` |
+| `TRANSPORT` | `stdio`, or `http` | `stdio` |
+| `PORT` | Port for the HTTP transport | `3000` |
+| `HOST` | Address the HTTP transport listens on | `127.0.0.1` |
+| `MCP_AUTH_TOKEN` | Secret for the HTTP transport, presented as `Authorization: Bearer <secret>` or `/mcp?key=<secret>` | none |
+
+The server sends requests to Semantic Scholar one at a time, about one a second, which is what a key allows. A request refused for going too fast, or met by a server error, is tried again up to three times.
+
+The HTTP transport (`POST /mcp`, `GET /health`) listens on `127.0.0.1` unless `HOST` says otherwise, sends no CORS headers, and refuses to start on an address other computers can reach unless `MCP_AUTH_TOKEN` is set. Everyone who uses one HTTP server shares its API key and its allowance. "Export the most recent results" then means the most recent results anyone was shown; exports that name their papers, which is what the views do, are unaffected.
+
+### Full-text links
+
+Where Semantic Scholar knows an open-access PDF, a paper links to it. A paper also gets a "Full text" link that sends the reader to a copy through a library: with LibKey, when the paper has a DOI; with a link resolver, for any paper, since a resolver can find one by its title. Four settings, all optional, decide where it goes.
+
+| You want | Set | A paper's link becomes |
+|---|---|---|
+| LibKey, each reader choosing their own library (the default) | nothing | `https://libkey.io/10.18653/v1/N19-1361` |
+| LibKey for one library | `LIBKEY_LIBRARY_ID=603` | `https://libkey.io/libraries/603/10.18653/v1/N19-1361` |
+| Your library's link resolver | `LINK_RESOLVER_URL=https://resolver.example.edu/openurl` | that address with an OpenURL request for the paper added |
+| Your library's proxy, or any other address | `LINK_RESOLVER_URL=https://ezproxy.example.edu/login?url=https://doi.org/{doi}` | the address with the paper's details filled in |
+| No library link | `FULL_TEXT_LINKS=off` | none; the open PDF and the DOI remain |
+
+- **LibKey** is a service libraries subscribe to. With no library number, a reader picks their library the first time and LibKey remembers it in their browser. Your library's number is the one after `/libraries/` in the LibKey or BrowZine addresses your library uses.
+- **A link resolver** (Alma or Primo, SFX, 360 Link, EBSCO Full Text Finder and others) takes an [OpenURL](https://en.wikipedia.org/wiki/OpenURL). Give its base address with no placeholders, and the app adds what it knows of the paper.
+- **A template** is an address with placeholders in braces: `{doi}`, `{doi_url}`, `{pmid}`, `{title}`, `{journal}`, `{year}`, `{author}`, `{volume}`, `{issue}`, `{page}` and `{paper_id}`. A paper that lacks something the template asks for gets no link.
+
+A setting the app cannot use is ignored, and the server says so in its log when it starts. The CSV export carries the library link; RIS and BibTeX carry the DOI and the open PDF.
+
+### Exporting
+
+`export_papers` writes RIS (Zotero, EndNote, Mendeley, Covidence, Rayyan), BibTeX or CSV. With no IDs it exports the most recent results, which after a bulk search is the whole batch of up to 1,000, not only the page shown. With IDs it exports those papers, up to 500. A paper that appears twice, by ID or by DOI, is written once. In a view, tick papers on as many pages as you like and press a format.
+
+### What the server keeps
+
+Nothing is written to disk. While it runs, the server holds in memory the last list of results (for "export those") and up to 2,000 papers it has shown (so papers ticked on several pages can be exported without asking again). All are gone when the server stops.
+
+### Other services contacted
+
+Only `api.semanticscholar.org`. The views load nothing from the network: fonts are built in. Links you press open in your browser.
+
+## Development
+
+```bash
+npm test             # offline: unit tests, and end-to-end tests with Semantic Scholar replaced by canned replies
+npm run build        # type-checks the views against the server's output types, then builds everything
+npm run test:live    # every tool against the real API; needs the network and a key, makes about 35 requests
+npm run preview      # writes dist/preview/*.html: each view with made-up data, to open in a browser
+```
+
+`test/contrast.test.ts` checks every text and background colour pairing in both themes against WCAG AA.
+
+The preview pages check layout and colour only. Links, the clipboard, downloads and tool calls from a view go through the host, so test those in Claude Desktop.
+
+### Layout
+
+- `server/tools/` holds the tools; `server/services/` the Semantic Scholar client, the record shaping, the paper store, and the RIS, BibTeX and CSV writers; `server/output-types.ts` the structured data each tool returns.
+- `ui/` holds one page per tool and `ui/shared/` the components and styles. Each view is built into a single self-contained HTML file with fonts inlined, because views run in a sandboxed frame with no network.
+- The look is a house style shared with sibling apps. An app sets only `--app-accent` and `--app-accent-soft` at the top of `ui/shared/styles/base.css`; this one uses ochre.
+
+### Quirks of Semantic Scholar's API that the server handles
+
+- `tldr` is refused as a field on bulk search, citations, references, an author's papers and recommendations.
+- Citation and reference lists carry no total.
+- A request for several records answers `null` for an unknown ID among known ones, but refuses the whole request when every ID is unknown.
+- Passage search accepts only `snippet.*` fields; its papers are identified by corpus ID.
+- Title match answers "not found" (HTTP 404) when no title is close enough.
+- A reference Semantic Scholar could not match to a paper has a title and no ID.
+- The citing passages of one citation are often the same passage at growing lengths; the longest is kept.
+
+## License
+
+MIT. The bundled fonts (Fraunces, Inter, JetBrains Mono) are under the SIL Open Font License; see `ui/shared/fonts/`.

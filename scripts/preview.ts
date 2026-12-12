@@ -1,0 +1,302 @@
+// Makes a page per view that shows the built view with made-up data, for
+// looking at the views in a browser without a host or a network connection.
+//
+//   npm run build && npm run preview
+//   open dist/preview/paper-search.html     (add #dark for the dark theme,
+//                                            #open for views that start open,
+//                                            or #dark-open for both)
+//   open dist/preview/all.html              (every view stacked, as in a chat)
+//
+// Every view has a page of its own name; "paper-search-empty" is a search
+// that found nothing.
+//
+// Each page embeds the built view in a frame and plays the host's part of the
+// MCP Apps handshake: it answers the view's hello, then hands it a tool result.
+// Buttons that call the server (paging, export, recommendations) get a
+// refusal, since there is no server. This checks layout and colour only; the
+// sandbox, links, clipboard and downloads have to be tested in a real host.
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import type {
+  AuthorBatchOutput, AuthorOutput, AuthorPapersOutput, AuthorSearchOutput, AutocompleteOutput, BulkSearchOutput, CitationOutput,
+  CitationsOutput, ExportOutput, PaperAuthorsOutput, PaperBatchOutput, PaperDetailOutput, PaperOutput, PaperSearchOutput,
+  RecommendationsOutput, SnippetSearchOutput,
+} from "../server/output-types.js";
+
+const UI = "dist/ui";
+const OUT = "dist/preview";
+
+// ---------- Made-up data ----------
+
+const id = (n: number): string => `feed${String(n).padStart(36, "0")}`;
+
+const TITLES = [
+  "An invented study of sample titles in preview data",
+  "Placeholder findings on the layout of result cards: a made-up review",
+  "Example record with a longer title that wraps onto a second line to show how the card copes with it",
+  "Made-up methods for telling one citation from another",
+];
+
+const paper = (n: number, over: Partial<PaperOutput> = {}): PaperOutput => ({
+  id: id(n),
+  corpus_id: 9000000 + n,
+  title: TITLES[n % TITLES.length],
+  authors: [{ id: "9001", name: "Ada Example" }, { id: "9002", name: "Ben Sample" }, { id: null, name: "Chen Placeholder" }, { id: "9004", name: "Dee Mockup" }].slice(0, (n % 4) + 1),
+  year: 2025 - (n % 6),
+  publication_date: `${2025 - (n % 6)}-0${(n % 9) + 1}-15`,
+  venue: ["Journal of Preview Data", "Conference on Made-up Results", "arXiv.org"][n % 3],
+  venue_type: ["journal", "conference", null][n % 3],
+  volume: n % 3 === 0 ? "12" : null,
+  pages: n % 3 === 0 ? "101-118" : null,
+  types: [["JournalArticle"], ["Conference"], ["JournalArticle", "Review"]][n % 3],
+  fields_of_study: ["Computer Science"],
+  citation_count: [1284, 96, 7, 0][n % 4],
+  influential_citation_count: [112, 9, 0, 0][n % 4],
+  reference_count: 42,
+  doi: n % 3 === 2 ? null : `10.1234/preview.${n}`,
+  arxiv: n % 3 === 2 ? `2501.0000${n}` : null,
+  pmid: null,
+  pmcid: null,
+  url: `https://www.semanticscholar.org/paper/${id(n)}`,
+  open_access: n % 2 === 0,
+  pdf_url: n % 2 === 0 ? `https://example.org/preview-${n}.pdf` : null,
+  full_text: n % 3 === 2 ? null : { url: `https://libkey.io/libraries/0/10.1234/preview.${n}`, via: "LibKey" },
+  tldr: n % 4 === 3 ? null : "This made-up paper shows how a one-sentence summary sits under a title, and that it stays readable when it runs to a second line.",
+  abstract: n % 4 === 1 ? null : "This abstract is placeholder text. It stands in for the summary a real paper would carry, and is long enough to show how the expandable abstract lays out its lines when opened. Nothing in it is a finding.",
+  abstract_truncated: n % 4 === 2,
+  ...over,
+});
+
+const papers = (count = 4, from = 0): PaperOutput[] => Array.from({ length: count }, (_, n) => paper(from + n));
+
+const detail: PaperDetailOutput = {
+  ...paper(0),
+  external_ids: [
+    { name: "DOI", value: "10.1234/preview.0" }, { name: "ArXiv", value: "2501.00000" }, { name: "ACL", value: "P25-1000" },
+    { name: "DBLP", value: "conf/preview/Example25" }, { name: "CorpusId", value: "9000000" },
+  ],
+  s2_fields_of_study: [{ category: "Computer Science", source: "s2-fos-model" }, { category: "Linguistics", source: "s2-fos-model" }],
+  bibtex: "@Article{Example2025AnIS,\n author = {Ada Example},\n journal = {Journal of Preview Data},\n title = {An invented study of sample titles in preview data},\n volume = {12},\n pages = {101-118},\n year = {2025}\n}",
+  text_availability: "fulltext",
+  license: "CCBY",
+  matched: null,
+};
+
+const author = (n: number): AuthorOutput => ({
+  id: String(9001 + n),
+  name: ["Ada Example", "Ben Sample", "A. Example"][n % 3],
+  affiliations: n % 3 === 2 ? [] : [["University of Examples"], ["Institute for Preview Data", "Sample College"]][n % 2],
+  homepage: n === 0 ? "https://example.org/~ada" : null,
+  url: `https://www.semanticscholar.org/author/${9001 + n}`,
+  paper_count: [214, 37, 3][n % 3],
+  citation_count: [18450, 912, 11][n % 3],
+  h_index: [58, 14, 2][n % 3],
+  orcid: n === 0 ? "0000-0002-1825-0097" : null,
+  dblp: n % 3 === 2 ? null : ["Ada Example", "Ben Sample"][n % 2],
+});
+
+const citation = (n: number): CitationOutput => ({
+  paper: paper(n + 1, { tldr: null }),
+  influential: n % 3 === 0,
+  intents: [["methodology", "background"], ["background"], [], ["result"]][n % 4],
+  contexts: [
+    [
+      { text: "We follow the made-up procedure of Example et al. (2025), fitting the placeholder model on the sample corpus before any card is laid out.", intents: ["methodology"] },
+      { text: "Earlier work on preview data (Example et al., 2025; Sample, 2023) set out the questions this section returns to.", intents: ["background"] },
+    ],
+    [{ text: "Result cards have been studied before [12, 14], mostly with invented data.", intents: ["background"] }],
+    [],
+    [{ text: "Our figures agree with those reported in [3], within the margin a placeholder allows.", intents: ["result"] }],
+  ][n % 4],
+});
+
+const header = { id: id(0), title: TITLES[0], year: 2025, citation_count: 1284, influential_citation_count: 112, reference_count: 42, url: `https://www.semanticscholar.org/paper/${id(0)}` };
+
+const citations = (direction: "citations" | "references"): CitationsOutput => ({
+  direction,
+  paper: header,
+  page: direction === "citations" ? { total: 1284, offset: 0, count: 50, limit: 50, next: 50 } : { total: 42, offset: 0, count: 42, limit: 50, next: null },
+  filter: { intent: null, influential_only: false },
+  fetched: direction === "citations" ? 50 : 42,
+  counts: direction === "citations"
+    ? { background: 31, methodology: 12, result: 4, influential: 6, with_context: 38 }
+    : { background: 24, methodology: 9, result: 2, influential: 5, with_context: 33 },
+  citations: [
+    ...Array.from({ length: 4 }, (_, n) => citation(n)),
+    ...(direction === "references"
+      ? [{ paper: paper(9, { id: "", url: "", title: "A handbook of examples (a reference outside the corpus)", authors: [], year: null, venue: null, venue_type: null, doi: null, arxiv: null, abstract: null, tldr: null, pdf_url: null, open_access: false, full_text: null, citation_count: 0 }), influential: false, intents: [], contexts: [] }]
+      : []),
+  ],
+});
+
+const search: PaperSearchOutput = {
+  query: "preview data layout",
+  filters: [{ label: "Year", value: "2020-" }, { label: "Fields of study", value: "Computer Science" }, { label: "Open-access PDF only", value: "yes" }],
+  page: { total: 1234, offset: 10, count: 4, limit: 10, next: 20 },
+  papers: papers(),
+};
+
+const bulk: BulkSearchOutput = {
+  query: '("preview data" | "sample data") +layout -survey',
+  filters: [{ label: "Year", value: "2015-2025" }],
+  sort: "citationCount:desc",
+  total: 3412, batch_size: 1000, offset: 0, count: 4, next: { token: null, offset: 50 },
+  papers: papers().map(p => ({ ...p, tldr: null })),
+};
+
+const recommendations = (mode: "paper" | "lists"): RecommendationsOutput => ({
+  mode,
+  pool: mode === "paper" ? "recent" : null,
+  positive: mode === "paper" ? [{ id: id(0), title: TITLES[0], year: 2025 }] : [{ id: id(0), title: TITLES[0], year: 2025 }, { id: id(3), title: TITLES[3], year: 2022 }, { id: id(7), title: null, year: null }],
+  negative: mode === "paper" ? [] : [{ id: id(2), title: TITLES[2], year: 2023 }],
+  papers: papers(4, 4).map(p => ({ ...p, tldr: null })),
+});
+
+const snippets: SnippetSearchOutput = {
+  query: "how are result cards laid out with made-up data",
+  filters: [{ label: "Year", value: "2019-" }],
+  count: 4,
+  groups: [
+    {
+      id: "CorpusId:9000000", corpus_id: "9000000", title: TITLES[0], authors: ["Ada Example", "Ben Sample"], url: "https://api.semanticscholar.org/CorpusID:9000000", license: "CCBY", oa_status: "GOLD",
+      snippets: [
+        { text: "Result cards are laid out in a single column so that each made-up record keeps its title, authors and counts together; the layout does not change with the data shown.", kind: "body", section: "3.1 Layout", score: 0.82 },
+        { text: "We describe how cards built from invented data behave when a title wraps, and report no findings, since there are none.", kind: "abstract", section: null, score: 0.74 },
+      ],
+    },
+    {
+      id: "CorpusId:9000003", corpus_id: "9000003", title: TITLES[3], authors: ["Dee Mockup"], url: "https://api.semanticscholar.org/CorpusID:9000003", license: null, oa_status: null,
+      snippets: [
+        { text: "Made-up data let a layout be judged before any real result arrives (see also the cards in Figure 2).", kind: "body", section: "Discussion", score: 0.61 },
+        { text: "Made-up methods for telling one citation from another", kind: "title", section: null, score: 0.44 },
+      ],
+    },
+  ],
+};
+
+const RIS = `TY  - JOUR\r\nTI  - ${TITLES[0]}\r\nAU  - Example, Ada\r\nAU  - Sample, Ben\r\nT2  - Journal of Preview Data\r\nPY  - 2025\r\nVL  - 12\r\nSP  - 101\r\nEP  - 118\r\nDO  - 10.1234/preview.0\r\nDB  - Semantic Scholar\r\nER  - \r\n\r\nTY  - CONF\r\nTI  - ${TITLES[1]}\r\nAU  - Example, Ada\r\nT2  - Conference on Made-up Results\r\nPY  - 2024\r\nER  - \r\n`;
+
+const exported: ExportOutput = {
+  format: "ris", filename: "semantic-scholar-export-2026-12-12.ris", mime_type: "application/x-research-info-systems", content: RIS,
+  records: 2, abstracts: true, duplicates_removed: 1, not_found: ["DOI:10.9999/none"], exported_at: "2026-12-12T15:04:00.000Z",
+};
+
+const PAGES: Record<string, { view: string; data: object }> = {
+  "paper-search": { view: "paper-search", data: search },
+  "paper-search-empty": { view: "paper-search", data: { query: "a search that finds nothing", filters: [], page: { total: 0, offset: 0, count: 0, limit: 10, next: null }, papers: [] } satisfies PaperSearchOutput },
+  "paper-search-bulk": { view: "paper-search-bulk", data: bulk },
+  "paper-match": { view: "paper-match", data: { ...detail, matched: { query: "invented study of sample titles", score: 164.8 } } satisfies PaperDetailOutput },
+  "paper-autocomplete": { view: "paper-autocomplete", data: { query: "an invented st", matches: [0, 1, 3].map(n => ({ id: id(n), title: TITLES[n], authors_year: ["Example et al., 2025", "Example, 2024", null][n % 3], url: `https://www.semanticscholar.org/paper/${id(n)}` })) } satisfies AutocompleteOutput },
+  "paper-get": { view: "paper-get", data: detail },
+  "paper-batch": { view: "paper-batch", data: { papers: papers(3), not_found: ["DOI:10.9999/none", "ARXIV:0000.00000"] } satisfies PaperBatchOutput },
+  "paper-citations": { view: "paper-citations", data: citations("citations") },
+  "paper-references": { view: "paper-references", data: citations("references") },
+  "paper-authors": { view: "paper-authors", data: { paper: { id: id(0), title: TITLES[0] }, page: { total: null, offset: 0, count: 2, limit: 100, next: null }, authors: [author(0), author(1)] } satisfies PaperAuthorsOutput },
+  "author-search": { view: "author-search", data: { query: "ada example", page: { total: 12, offset: 0, count: 3, limit: 10, next: 10 }, authors: [author(0), author(1), author(2)] } satisfies AuthorSearchOutput },
+  "author-get": { view: "author-get", data: author(0) },
+  "author-batch": { view: "author-batch", data: { authors: [author(0), author(1)], not_found: ["999999999"] } satisfies AuthorBatchOutput },
+  "author-papers": { view: "author-papers", data: { author: { id: "9001", name: "Ada Example", paper_count: 214 }, page: { total: 214, offset: 0, count: 4, limit: 10, next: 10 }, papers: papers().map(p => ({ ...p, tldr: null })) } satisfies AuthorPapersOutput },
+  "recommendations-for-paper": { view: "recommendations-for-paper", data: recommendations("paper") },
+  "recommendations-from-lists": { view: "recommendations-from-lists", data: recommendations("lists") },
+  "snippet-search": { view: "snippet-search", data: snippets },
+  "export-papers": { view: "export-papers", data: exported },
+};
+
+if (!existsSync(UI)) {
+  console.error(`${UI}/ not found. Run "npm run build" first.`);
+  process.exit(1);
+}
+
+// A view added later without preview data should not go unnoticed
+const built = readdirSync(UI).filter(f => f.endsWith(".html")).map(f => basename(f, ".html"));
+const shown = new Set(Object.values(PAGES).map(p => p.view));
+const missing = built.filter(view => !shown.has(view));
+if (missing.length > 0) {
+  console.error(`No preview data for: ${missing.join(", ")}. Add them to PAGES in scripts/preview.ts.`);
+  process.exit(1);
+}
+
+// What the tool was asked, for the views whose folded label quotes it
+const ARGS: Record<string, Record<string, unknown>> = {
+  "paper-search": { query: "preview data layout", year: "2020-" },
+  "paper-search-empty": { query: "a search that finds nothing" },
+  "paper-search-bulk": { query: bulk.query, sort: bulk.sort },
+  "paper-citations": { paper_id: id(0) },
+  "paper-references": { paper_id: id(0) },
+  "author-search": { query: "ada example" },
+  "snippet-search": { query: snippets.query },
+};
+
+const json = (value: unknown): string => JSON.stringify(value).replace(/</g, "\\u003c");
+
+// Plays the host for every frame on the page. The page's address can end in
+// #dark, #open or #dark-open: dark theme, and views that start open.
+const HOST_SCRIPT = `
+  const flags = location.hash.slice(1).split("-");
+  const stacked = document.body.classList.contains("stacked");
+  for (const page of PAGES) {
+    const frame = document.createElement("iframe");
+    frame.title = page.name;
+    // A frame takes its light or dark preference from the colour scheme of the element that embeds it
+    frame.style.colorScheme = flags.includes("dark") ? "dark" : "light";
+    frame.srcdoc = flags.includes("open") ? page.html.replace("<html", '<html data-views-start="open"') : page.html;
+    document.body.appendChild(frame);
+    const send = (message) => frame.contentWindow.postMessage({ jsonrpc: "2.0", ...message }, "*");
+    window.addEventListener("message", (event) => {
+      const m = event.data;
+      if (event.source !== frame.contentWindow || !m || m.jsonrpc !== "2.0") return;
+      if (m.method === "ui/initialize") {
+        send({ id: m.id, result: {
+          protocolVersion: m.params.protocolVersion,
+          hostInfo: { name: "preview", version: "1.0.0" },
+          hostCapabilities: { serverTools: {}, openLinks: {} },
+          hostContext: {},
+        } });
+      } else if (m.method === "ui/notifications/initialized") {
+        send({ method: "ui/notifications/tool-input", params: { arguments: page.args } });
+        send({ method: "ui/notifications/tool-result", params: { content: [{ type: "text", text: "preview" }], structuredContent: page.data } });
+      } else if (m.method === "ui/notifications/size-changed") {
+        // As a host does: the frame is as tall as the view says it is
+        if (m.params && m.params.height) frame.dataset.height = String(Math.ceil(m.params.height));
+        if (stacked && m.params && m.params.height) frame.style.height = m.params.height + "px";
+      } else if (m.id !== undefined && m.method) {
+        send({ id: m.id, result: { isError: true, content: [{ type: "text", text: "This is a preview: there is no server to ask." }] } });
+      }
+    });
+  }
+`;
+
+function writePage(file: string, title: string, names: string[], stacked: boolean): void {
+  const pages = names.map((name) => {
+    const { view, data } = PAGES[name];
+    return { name, html: readFileSync(join(UI, `${view}.html`), "utf8"), data, args: ARGS[name] ?? {} };
+  });
+  const pageHtml = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Preview: ${title}</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #888; }
+  iframe { display: block; width: 100%; height: 100%; border: 0; }
+  body.stacked { height: auto; max-width: 760px; margin: 0 auto; padding: 12px; background: #e9e6df; }
+  body.stacked iframe { height: 60px; margin-bottom: 10px; border-radius: 8px; }
+</style>
+</head>
+<body${stacked ? ' class="stacked"' : ""}>
+<script>
+  const PAGES = ${json(pages)};
+${HOST_SCRIPT}
+</script>
+</body>
+</html>
+`;
+  writeFileSync(join(OUT, file), pageHtml);
+}
+
+mkdirSync(OUT, { recursive: true });
+for (const name of Object.keys(PAGES)) writePage(`${name}.html`, name, [name], false);
+// Every view in one column, each frame as tall as its view asks, the way a
+// conversation stacks them. This is the page for checking the folded labels.
+writePage("all.html", "all views", Object.keys(PAGES), true);
+console.log(`${Object.keys(PAGES).length} preview pages and all.html in ${OUT}/`);

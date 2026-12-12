@@ -1,0 +1,57 @@
+export const SERVER_NAME = "semanticscholar-mcp-app";
+export const SERVER_VERSION = "0.1.0";
+
+export const GRAPH_API = "https://api.semanticscholar.org/graph/v1";
+export const RECOMMENDATIONS_API = "https://api.semanticscholar.org/recommendations/v1";
+
+/** A key allows one request a second; requests are spaced this far apart. */
+export const REQUEST_SPACING_MS = 1050;
+
+/** How long one request to Semantic Scholar may take */
+export const REQUEST_TIMEOUT_MS = 30_000;
+
+export const DEFAULT_LIMIT = 10;
+/** Most results one page of a relevance search, an author's papers or an author search holds */
+export const MAX_LIMIT = 100;
+/** Most results one page of a bulk search, a citation list or a snippet search holds */
+export const MAX_BULK_LIMIT = 1000;
+/** A relevance search reaches only this many results; the bulk search has no such limit */
+export const RELEVANCE_SEARCH_REACH = 1000;
+export const BATCH_MAX_PAPERS = 500;
+export const BATCH_MAX_AUTHORS = 1000;
+export const MAX_RECOMMENDATIONS = 500;
+export const MAX_SEEDS = 100;
+
+/** Most papers one export holds when they are named by ID. The views' selection limit is the same number. */
+export const EXPORT_MAX_PAPERS = 500;
+/** Papers are kept in memory so they can be exported without asking again: this many at most. */
+export const SEEN_MAX_PAPERS = 2000;
+
+// The fields asked for. Lists carry enough to show a card and export a
+// citation; one paper on its own carries everything.
+export const PAPER_LIST_FIELDS = [
+  "paperId", "corpusId", "externalIds", "url", "title", "abstract", "venue", "publicationVenue", "year",
+  "publicationDate", "publicationTypes", "journal", "authors", "citationCount", "influentialCitationCount",
+  "referenceCount", "isOpenAccess", "openAccessPdf", "fieldsOfStudy", "tldr",
+].join(",");
+
+export const PAPER_DETAIL_FIELDS = `${PAPER_LIST_FIELDS},s2FieldsOfStudy,citationStyles,textAvailability`;
+
+/** The bulk search and the recommendations service do not return tldr */
+export const PAPER_BULK_FIELDS = PAPER_LIST_FIELDS.split(",").filter(f => f !== "tldr").join(",");
+
+/** What is asked about each citation: the link itself, then the paper at the other end */
+export const EDGE_FIELDS = `contexts,intents,contextsWithIntent,isInfluential,${PAPER_BULK_FIELDS}`;
+
+export const AUTHOR_FIELDS = "authorId,externalIds,url,name,affiliations,homepage,paperCount,citationCount,hIndex";
+
+export const SNIPPET_FIELDS = "snippet.text,snippet.snippetKind,snippet.section,snippet.annotations.sentences";
+
+/** The three purposes Semantic Scholar sorts a citation into */
+export const INTENTS = ["background", "methodology", "result"] as const;
+
+export const BULK_SORTS = ["paperId:asc", "publicationDate:desc", "publicationDate:asc", "citationCount:desc", "citationCount:asc"] as const;
+
+export const RECOMMENDATION_POOLS = ["recent", "all-cs"] as const;
+
+export const EXPORT_FORMATS = ["ris", "bibtex", "csv"] as const;

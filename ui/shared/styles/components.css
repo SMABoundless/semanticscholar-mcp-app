@@ -1,0 +1,522 @@
+/* Components. Tokens are defined in base.css; this app's own rules are at the end. */
+
+/* ---------- Fold strip ---------- */
+/* The strip at the top of every view. The whole strip is one button. */
+.fold-strip {
+  display: flex; align-items: flex-start; gap: 10px;
+  width: 100%; margin: 0; padding: 7px 12px;
+  border: 1px solid var(--oa-border); border-radius: var(--oa-radius);
+  background: var(--oa-surface); color: var(--oa-text);
+  font-family: inherit; font-size: 0.8125rem; line-height: 1.25rem; text-align: left;
+  cursor: pointer;
+}
+.fold-strip:hover { border-color: var(--oa-border-strong); }
+.fold-strip:focus-visible { outline: 2px solid var(--oa-accent); outline-offset: 2px; }
+.fold-strip.is-open { margin-bottom: 12px; }
+.fold-strip.is-static { cursor: default; }
+.fold-strip.is-static:hover { border-color: var(--oa-border); }
+.fold-strip.is-static + .error { margin-top: 12px; }
+/* A small triangle that points right when folded and down when open */
+.fold-chevron {
+  flex: none; width: 0; height: 0;
+  border-style: solid; border-width: 4px 0 4px 6px;
+  border-color: transparent transparent transparent var(--oa-text-secondary);
+  transition: transform 0.12s;
+}
+.fold-strip.is-open .fold-chevron { transform: rotate(90deg); }
+.fold-chevron.is-up { display: inline-block; margin-right: 4px; transform: rotate(-90deg); vertical-align: 1px; }
+@media (prefers-reduced-motion: reduce) { .fold-chevron { transition: none; } }
+/* The label: the title, then facts and warnings, which drop to a second line when the strip is narrow */
+.fold-main { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
+.fold-strip > .fold-chevron, .fold-strip > .fold-spinner { margin-top: 6px; }
+.fold-strip > .brand-cat { margin-top: -1px; }
+.fold-title {
+  flex: 1 1 16rem; min-width: 0;
+  font-weight: 500; color: var(--oa-text-strong);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.fold-facts { display: flex; flex-wrap: wrap; gap: 0 6px; color: var(--oa-text-secondary); font-variant-numeric: tabular-nums; }
+.fold-fact { white-space: nowrap; }
+/* The dot follows a fact, so a line that wraps never starts with one */
+.fold-fact:not(:last-child)::after { content: "·"; margin-left: 6px; color: var(--oa-text-muted); }
+.fold-action {
+  flex: none; padding: 0 2px;
+  font-size: 0.75rem; font-weight: 500; color: var(--oa-link);
+}
+.fold-strip:hover .fold-action { text-decoration: underline; }
+.fold-spinner {
+  flex: none; width: 12px; height: 12px; border-radius: 50%;
+  border: 2px solid var(--oa-border); border-top-color: var(--oa-accent);
+  animation: spin 0.8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { .fold-spinner { animation-duration: 2.4s; } }
+.fold-foot { display: flex; justify-content: flex-end; margin-top: 12px; }
+/* A folded view is one strip, so it needs little room around it */
+body.is-folded { padding: 6px 8px; }
+
+.brand-cat {
+  flex: none;
+  font-size: 0.75rem; font-weight: 500; line-height: 1rem;
+  padding: 3px 9px; border-radius: 9999px;
+  background: var(--oa-cat-light); color: var(--oa-cat-dark);
+}
+.brand-note { margin: 0 0 12px; font-size: 0.75rem; line-height: 1rem; color: var(--oa-text-muted); text-align: right; }
+.brand-note a { color: inherit; text-decoration: underline; }
+
+/* ---------- Card ---------- */
+.card {
+  border: 1px solid var(--oa-border);
+  border-radius: var(--oa-radius-lg);
+  padding: 16px 18px;
+  margin-bottom: 12px;
+  background: var(--oa-bg);
+  box-shadow: var(--oa-shadow);
+  transition: box-shadow 0.15s cubic-bezier(.25, .46, .45, .94), border-color 0.15s cubic-bezier(.25, .46, .45, .94);
+}
+.card:hover { border-color: var(--oa-border-strong); }
+.card-title {
+  font-size: 1rem; font-weight: 400; line-height: 1.4;
+  margin-bottom: 4px; overflow-wrap: anywhere; color: var(--oa-text);
+}
+.card-title a { color: var(--oa-title); }
+.card-meta { font-size: 0.8125rem; line-height: 1.25rem; color: var(--oa-text-secondary); margin-bottom: 6px; }
+.card-meta code { color: var(--oa-text-strong); }
+.card-abstract { font-size: 0.875rem; line-height: 1.5rem; color: var(--oa-text-strong); margin-top: 8px; }
+
+/* ---------- Badges and chips ---------- */
+.badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 0.75rem; font-weight: 500; line-height: 1rem;
+  padding: 3px 9px; border-radius: 9999px;
+  background: var(--oa-bg-muted); color: var(--oa-text-secondary);
+  border: 1px solid transparent; white-space: nowrap;
+}
+a.badge:hover { text-decoration: none; filter: brightness(0.97); }
+.badge-gold { background: var(--oa-warning-bg); color: var(--oa-warning-fg); border-color: var(--oa-warning-border); }
+.badge-green { background: var(--oa-success-bg); color: var(--oa-success-fg); border-color: var(--oa-success-border); }
+.badge-bronze { background: var(--oa-chip2-bg); color: var(--oa-chip2-fg); border-color: transparent; }
+.badge-hybrid { background: var(--oa-info-bg); color: var(--oa-info-fg); border-color: var(--oa-info-border); }
+.badge-closed { background: var(--oa-bg-muted); color: var(--oa-text-secondary); }
+.badge-metric {
+  background: var(--oa-bg-secondary); color: var(--oa-text);
+  border: 1px solid var(--oa-border); border-radius: var(--oa-radius-sm);
+  font-size: 0.8125rem; font-weight: 600; padding: 4px 10px;
+  font-variant-numeric: tabular-nums;
+}
+.badge-metric .metric-label { font-weight: 400; color: var(--oa-text-secondary); margin-right: 4px; }
+.type-badge {
+  font-size: 0.75rem; font-weight: 500; line-height: 1rem; padding: 3px 9px; border-radius: 9999px;
+  background: var(--oa-cat-light); color: var(--oa-cat-dark); text-transform: capitalize;
+}
+.tag {
+  display: inline-flex; align-items: center;
+  font-size: 0.75rem; line-height: 1rem; padding: 3px 8px; border-radius: var(--oa-radius-xs);
+  background: var(--oa-chip-bg); color: var(--oa-chip-fg);
+  margin: 2px 4px 2px 0;
+}
+.tags-container { margin-top: 8px; }
+.status-good { background: var(--oa-success-bg); color: var(--oa-success-fg); border-color: var(--oa-success-border); }
+.status-warn { background: var(--oa-warning-bg); color: var(--oa-warning-fg); border-color: var(--oa-warning-border); }
+.status-bad { background: var(--oa-danger-bg); color: var(--oa-danger-fg); border-color: var(--oa-danger-border); }
+
+/* ---------- Tables ---------- */
+.results-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+.results-table th {
+  text-align: left; padding: 8px 12px;
+  border-bottom: 1px solid var(--oa-border);
+  color: var(--oa-text-secondary);
+  font-size: 0.75rem; font-weight: 500; line-height: 1rem;
+}
+.results-table th::first-letter { text-transform: uppercase; }
+.results-table td { padding: 8px 12px; border-bottom: 1px solid var(--oa-border-subtle); vertical-align: top; }
+.results-table tr:hover td { background: var(--oa-bg-secondary); }
+.results-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.results-table .summary-row td { font-weight: 600; border-bottom: 1px solid var(--oa-border); background: var(--oa-bg-secondary); }
+.results-table .sub-row td { font-size: 0.8125rem; color: var(--oa-text-secondary); }
+.results-table td .tags-container { margin-top: 6px; }
+.table-note { margin-top: 10px; }
+
+/* ---------- Rows of metrics ---------- */
+.metric-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.metrics-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+
+/* ---------- Pagination ---------- */
+.pagination {
+  display: flex; align-items: center; justify-content: center; gap: 12px;
+  margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--oa-border-subtle);
+}
+.pagination button {
+  height: 32px; padding: 0 14px;
+  border: 1px solid var(--oa-accent); border-radius: var(--oa-radius-sm);
+  background: var(--oa-accent); color: var(--oa-accent-on);
+  font-family: inherit; font-size: 0.8125rem; font-weight: 500;
+  cursor: pointer; transition: opacity 0.12s;
+}
+.pagination button:hover:not(:disabled) { opacity: 0.85; }
+.pagination button:disabled {
+  background: var(--oa-bg); color: var(--oa-text-muted); border-color: var(--oa-border); cursor: default;
+}
+.pagination .page-info { font-size: 0.8125rem; color: var(--oa-text-secondary); font-variant-numeric: tabular-nums; }
+
+/* ---------- Loading, errors, empty ---------- */
+.loading {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 48px 16px; color: var(--oa-text-secondary); font-size: 0.8125rem;
+}
+.spinner {
+  width: 28px; height: 28px; margin-bottom: 12px; border-radius: 50%;
+  border: 2px solid var(--oa-border); border-top-color: var(--oa-accent);
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
+.error {
+  padding: 12px 16px; border: 1px solid var(--oa-danger-border); border-radius: var(--oa-radius);
+  background: var(--oa-danger-bg); color: var(--oa-danger-fg); font-size: 0.875rem;
+}
+.app-shell > .error { margin-bottom: 12px; }
+.empty-state { padding: 32px 16px; text-align: center; color: var(--oa-text-secondary); }
+
+/* ---------- Headings ---------- */
+.results-header { margin-bottom: 16px; }
+.results-header h2 { font-size: 1.25rem; font-weight: 500; line-height: 1.75rem; letter-spacing: -0.005em; }
+.results-subtitle { font-size: 0.8125rem; line-height: 1.25rem; color: var(--oa-text-secondary); margin-top: 2px; }
+.detail-title { font-size: 1.5rem; font-weight: 500; line-height: 1.875rem; margin-bottom: 6px; overflow-wrap: anywhere; }
+.detail-year { font-weight: 400; color: var(--oa-text-secondary); }
+.detail-subtitle-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin-bottom: 8px; font-size: 0.875rem; color: var(--oa-text-secondary);
+}
+.detail-section, .chart-section { margin-top: 24px; }
+.detail-section h3, .chart-section h3 {
+  font-size: 0.9375rem; font-weight: 500; line-height: 1.4375rem; letter-spacing: -0.005em;
+  color: var(--oa-text); margin-bottom: 8px;
+}
+.header-section { margin-bottom: 20px; padding-bottom: 12px; border-bottom: 1px solid var(--oa-border-subtle); }
+.header-section h1 { font-size: 1.5rem; font-weight: 500; line-height: 1.875rem; margin-bottom: 4px; }
+.header-section .subtitle { font-size: 0.875rem; color: var(--oa-text-secondary); }
+
+/* ---------- Lists and text ---------- */
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.card-grid .card { margin-bottom: 0; }
+.numbered-list { padding-left: 28px; }
+.numbered-item { color: var(--oa-text-muted); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.numbered-item .card { color: var(--oa-text); font-size: 0.875rem; }
+.alt-names, .muted { font-size: 0.8125rem; color: var(--oa-text-secondary); }
+.abstract-text { font-size: 0.9375rem; line-height: 1.6; letter-spacing: -0.0067em; max-width: 680px; }
+.external-link { word-break: break-all; }
+.author-list, .plain-list { list-style: none; }
+.author-list li, .plain-list li { padding: 6px 0; border-bottom: 1px solid var(--oa-border-subtle); }
+.author-list li:last-child, .plain-list li:last-child { border-bottom: none; }
+.author-name { font-weight: 500; }
+.author-affiliation { display: block; font-size: 0.8125rem; line-height: 1.25rem; color: var(--oa-text-secondary); }
+.split-row { display: flex; justify-content: space-between; gap: 12px; }
+.split-row .muted { white-space: nowrap; }
+.card-footnote { margin: 8px 0 0; font-size: 0.75rem; line-height: 1.125rem; }
+.expandable summary { cursor: pointer; font-size: 0.8125rem; color: var(--oa-link); padding: 4px 0; user-select: none; }
+.expandable summary:hover { text-decoration: underline; }
+.expandable[open] summary { margin-bottom: 8px; }
+
+/* ---------- Charts ---------- */
+.chart-container {
+  margin: 8px 0 0; padding: 14px 16px;
+  border: 1px solid var(--oa-border); border-radius: var(--oa-radius-lg);
+  background: var(--oa-bg); box-shadow: var(--oa-shadow);
+}
+.chart-container .chart-label { font-size: 0.8125rem; font-weight: 500; color: var(--oa-text-secondary); margin-bottom: 8px; }
+.chart-container svg text { font-family: var(--oa-font); font-variant-numeric: tabular-nums; }
+.chart-scroll { overflow-x: auto; }
+.chart-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 0 24px; }
+.hbar-row {
+  display: grid; grid-template-columns: minmax(0, 2fr) 3fr auto; align-items: center; gap: 10px;
+  padding: 3px 0; font-size: 0.8125rem; line-height: 1.25rem;
+}
+.hbar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbar-track { height: 8px; border-radius: 9999px; background: var(--oa-bg-muted); overflow: hidden; }
+.hbar-fill { display: block; height: 100%; border-radius: 9999px; background: var(--oa-cat-mid); }
+.hbar-value { color: var(--oa-text-secondary); font-variant-numeric: tabular-nums; }
+
+/* ---------- Reference checking ---------- */
+.reference-input { margin-top: 8px; overflow-wrap: anywhere; }
+.reference-work { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--oa-border-subtle); }
+
+/* ---------- The query behind a result ---------- */
+.query-note { margin-top: 16px; font-size: 0.8125rem; color: var(--oa-text-secondary); }
+.query-note summary { cursor: pointer; font-weight: 500; }
+.query-note code, .query-echo {
+  font-family: var(--oa-font-mono); font-size: 0.8125rem; line-height: 1.6;
+  overflow-wrap: anywhere; white-space: pre-wrap;
+}
+.query-note code {
+  display: block; margin: 8px 0 4px; padding: 10px 12px;
+  border: 1px solid var(--oa-border); border-radius: var(--oa-radius);
+  background: var(--oa-bg-secondary); color: var(--oa-text);
+}
+.query-echo {
+  display: inline-block; margin-top: 6px; padding: 4px 8px; border-radius: var(--oa-radius-sm);
+  background: var(--oa-bg-muted); color: var(--oa-text-strong);
+}
+
+/* ---------- Review text ---------- */
+.review-text { margin-top: 10px; font-size: 0.8125rem; }
+.review-text summary { cursor: pointer; color: var(--oa-link); font-weight: 500; }
+.review-body {
+  margin-top: 8px; padding: 12px 14px; border-left: 2px solid var(--oa-border-strong);
+  background: var(--oa-bg-secondary); border-radius: 0 var(--oa-radius-sm) var(--oa-radius-sm) 0;
+  font-size: 0.875rem; line-height: 1.6;
+  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow-y: auto;
+}
+
+/* ---------- Keyword search parts ---------- */
+.part-detail { font-family: var(--oa-font-mono); font-size: 0.75rem; line-height: 1.25rem; margin-top: 2px; overflow-wrap: anywhere; white-space: normal; }
+
+/* ---------- Copy buttons, text links, notices ---------- */
+.copy-button {
+  height: 24px; padding: 0 8px; vertical-align: middle;
+  border: 1px solid var(--oa-border); border-radius: var(--oa-radius-sm);
+  background: var(--oa-bg); color: var(--oa-text-secondary);
+  font-family: inherit; font-size: 0.75rem; font-weight: 500; line-height: 1rem;
+  cursor: pointer; white-space: nowrap; transition: border-color 0.12s, color 0.12s;
+}
+.copy-button:hover { border-color: var(--oa-border-strong); color: var(--oa-text); }
+.copy-copied { color: var(--oa-success-fg); border-color: var(--oa-success-border); background: var(--oa-success-bg); }
+.copy-failed { color: var(--oa-danger-fg); border-color: var(--oa-danger-border); background: var(--oa-danger-bg); }
+.text-link { font-size: 0.75rem; font-weight: 500; line-height: 1rem; align-self: center; }
+.id-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.card-meta.id-row { justify-content: flex-start; }
+.notice {
+  margin-bottom: 12px; padding: 10px 14px; font-size: 0.8125rem; overflow-wrap: anywhere;
+  border: 1px solid var(--oa-warning-border); border-radius: var(--oa-radius);
+  background: var(--oa-warning-bg); color: var(--oa-warning-fg);
+}
+
+.entity-sub { font-size: 0.8125rem; margin-top: 2px; }
+.entity-flag { margin-left: 6px; }
+
+/* ---------- Export ---------- */
+.button-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0; }
+.primary-button {
+  height: 32px; padding: 0 16px;
+  border: 1px solid var(--oa-accent); border-radius: var(--oa-radius-sm);
+  background: var(--oa-accent); color: var(--oa-accent-on);
+  font-family: inherit; font-size: 0.8125rem; font-weight: 500; cursor: pointer; transition: opacity 0.12s;
+}
+.primary-button:hover:not(:disabled) { opacity: 0.85; }
+.primary-button:disabled { opacity: 0.6; cursor: default; }
+.file-preview {
+  margin-bottom: 8px; padding: 12px 14px; max-height: 420px; overflow: auto;
+  border: 1px solid var(--oa-border); border-radius: var(--oa-radius);
+  background: var(--oa-bg-secondary); color: var(--oa-text);
+  font-family: var(--oa-font-mono); font-size: 0.75rem; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+
+/* ---------- Documentation pages ---------- */
+.doc { max-width: 760px; font-size: 0.9375rem; line-height: 1.6; letter-spacing: -0.0067em; }
+.doc-h1 { font-size: 1.25rem; font-weight: 500; line-height: 1.75rem; margin: 20px 0 8px; }
+.doc-h2 { font-size: 1rem; font-weight: 600; line-height: 1.5rem; margin: 20px 0 6px; }
+.doc-h3 { font-size: 0.9375rem; font-weight: 600; line-height: 1.4375rem; margin: 16px 0 4px; }
+.doc-p { margin: 0 0 10px; }
+.doc-list { margin: 0 0 10px 22px; }
+.doc-list li { margin: 2px 0; }
+.doc code { padding: 1px 5px; border-radius: var(--oa-radius-xs); background: var(--oa-bg-muted); }
+.doc-code {
+  margin: 0 0 12px; padding: 10px 12px; overflow-x: auto;
+  border: 1px solid var(--oa-border); border-radius: var(--oa-radius);
+  background: var(--oa-bg-secondary); color: var(--oa-text);
+  font-family: var(--oa-font-mono); font-size: 0.8125rem; line-height: 1.6; white-space: pre;
+}
+.doc-table-wrap { overflow-x: auto; margin: 0 0 12px; }
+.doc-outline { list-style: none; margin-top: 8px; }
+.doc-outline li { padding-top: 2px; padding-bottom: 2px; }
+.link-button {
+  padding: 0; border: 0; background: none; color: var(--oa-link);
+  font: inherit; text-align: left; cursor: pointer;
+}
+.link-button:hover:not(:disabled) { text-decoration: underline; }
+.link-button:disabled { color: var(--oa-text-muted); cursor: default; }
+
+/* ==========================================================================
+   House style.
+   These rules follow ReviewSeed's components: serif titles, small upper-case
+   labels, flat chips with nearly square corners, white cards on warm paper,
+   an accent-coloured primary button and a near-black box for queries.
+   No text is smaller than 11px, except the 10px marker in the header;
+   ReviewSeed's own labels go smaller.
+   ========================================================================== */
+
+/* Surfaces: white cards on paper, a line and no shadow */
+.card, .chart-container { background: var(--oa-surface); border-color: var(--oa-border); box-shadow: none; }
+.card:hover { border-color: var(--oa-border-strong); }
+.badge-metric, .copy-button, .pagination button:disabled { background: var(--oa-surface); }
+
+/* Titles in Fraunces */
+.card-title { font-family: var(--oa-font-serif); font-size: 0.9375rem; font-weight: 500; line-height: 1.4; letter-spacing: -0.006em; }
+.card-title a { color: var(--oa-title); }
+.card-title a:hover { color: var(--oa-accent); text-decoration: none; }
+.results-header h2, .doc-h1 { font-family: var(--oa-font-serif); font-size: 1.25rem; font-weight: 500; letter-spacing: -0.015em; }
+.detail-title, .header-section h1 { font-family: var(--oa-font-serif); font-size: 1.5rem; font-weight: 500; letter-spacing: -0.02em; }
+.doc-h2 { font-family: var(--oa-font-serif); font-size: 1.0625rem; font-weight: 500; padding-bottom: 6px; border-bottom: 1px solid var(--oa-border); }
+.doc-h3 { font-family: var(--oa-font-serif); font-weight: 500; }
+
+/* Section labels: small, spaced capitals */
+.detail-section h3, .chart-section h3, .query-note summary, .review-text summary {
+  font-family: var(--oa-font); font-size: 0.6875rem; font-weight: 600; line-height: 1rem;
+  letter-spacing: 0.12em; text-transform: uppercase; color: var(--oa-text-secondary);
+}
+.review-text summary { color: var(--oa-accent); }
+.results-table th {
+  font-family: var(--oa-font-mono); font-size: 0.6875rem; font-weight: 500; letter-spacing: 0.04em;
+  text-transform: uppercase; color: var(--oa-text-secondary); border-bottom-color: var(--oa-border-strong);
+}
+.results-subtitle, .card-meta { color: var(--oa-text-secondary); }
+
+/* Chips and badges: flat, nearly square */
+.badge, .type-badge { border-radius: var(--oa-radius-sm); padding: 2px 8px; font-size: 0.75rem; letter-spacing: 0.01em; }
+.badge { background: var(--oa-bg-secondary); }
+.badge-metric { border-radius: var(--oa-radius); padding: 4px 10px; font-size: 0.75rem; }
+.badge-metric .metric-label {
+  font-family: var(--oa-font-mono); font-size: 0.6875rem; letter-spacing: 0.04em; text-transform: uppercase;
+}
+.badge-bronze { background: var(--oa-chip2-bg); color: var(--oa-chip2-fg); }
+.badge-hybrid { background: var(--oa-accent-soft); color: var(--oa-accent); border-color: var(--oa-accent-soft); }
+.tag { border-radius: var(--oa-radius-xs); font-size: 0.75rem; padding: 3px 8px; margin: 3px 3px 0 0; }
+
+/* The kind-of-record marker, in the manner of ReviewSeed's small solid pill */
+.brand-cat {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 8px; border-radius: 9px;
+  background: var(--oa-cat-mid); color: var(--oa-bg);
+  font-size: 0.625rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase;
+}
+.brand-note { font-family: var(--oa-font-mono); font-size: 0.6875rem; letter-spacing: 0.02em; }
+
+/* Buttons: accent for the main action, outlined for the rest */
+.pagination button, .primary-button {
+  height: auto; padding: 8px 16px; border-radius: var(--oa-radius);
+  background: var(--oa-accent); border-color: var(--oa-accent); color: var(--oa-accent-on);
+  font-size: 0.78125rem; font-weight: 500; letter-spacing: 0.02em;
+}
+.pagination button:disabled { color: var(--oa-text-muted); border-color: var(--oa-border); }
+.copy-button {
+  height: auto; padding: 4px 10px; border-radius: var(--oa-radius);
+  border-color: var(--oa-border); color: var(--oa-text-strong); font-size: 0.71875rem; letter-spacing: 0.01em;
+}
+.pagination { border-top-color: var(--oa-border); }
+
+/* Charts in the view's hue */
+.hbar-track { background: var(--oa-bg-secondary); border-radius: 2px; }
+.hbar-fill { border-radius: 2px; }
+
+/* Queries sit in a near-black box, as ReviewSeed's search strings do */
+.query-note code, .query-echo {
+  background: var(--oa-query-bg); color: var(--oa-query-fg); border-color: var(--oa-query-bg);
+  border-radius: var(--oa-radius); line-height: 1.6;
+}
+.query-note code { padding: 14px 16px; }
+.query-echo { padding: 6px 10px; }
+.file-preview, .doc-code, .review-body { background: var(--oa-bg-secondary); border-color: var(--oa-border); }
+.doc code, .card-meta code { background: var(--oa-bg-secondary); }
+
+/* ---------- Selecting works for export ---------- */
+.selection-bar { margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--oa-border); border-radius: var(--oa-radius); background: var(--oa-surface); }
+.selection-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.selection-count { font-size: 0.8125rem; font-weight: 500; color: var(--oa-text-strong); font-variant-numeric: tabular-nums; margin-right: 4px; }
+.selection-spacer { flex: 1 1 auto; }
+.selection-note { margin: 8px 0 0; font-size: 0.75rem; line-height: 1.125rem; }
+.selection-done { color: var(--oa-success-fg); }
+.selection-bar .notice { margin: 8px 0 0; }
+.export-button {
+  padding: 4px 12px; border: 1px solid var(--oa-accent); border-radius: var(--oa-radius);
+  background: var(--oa-accent); color: var(--oa-accent-on);
+  font-family: inherit; font-size: 0.71875rem; font-weight: 600; letter-spacing: 0.01em; line-height: 1rem;
+  cursor: pointer; white-space: nowrap; transition: opacity 0.12s;
+}
+.export-button:hover:not(:disabled) { opacity: 0.85; }
+.export-button:disabled, .copy-button:disabled {
+  background: var(--oa-surface); border-color: var(--oa-border); color: var(--oa-text-secondary); cursor: default;
+}
+.card-selectable { position: relative; padding-left: 44px; }
+.card-check {
+  position: absolute; left: 16px; top: 18px; width: 16px; height: 16px; margin: 0;
+  accent-color: var(--oa-accent); cursor: pointer;
+}
+.card-check:disabled { cursor: default; }
+.card-check:focus-visible, .export-button:focus-visible, .copy-button:focus-visible { outline: 2px solid var(--oa-accent); outline-offset: 2px; }
+.card-selected, .card-selected:hover { border-color: var(--oa-accent); background: var(--oa-accent-soft); }
+
+/* ---------- Semantic Scholar views ---------- */
+.sort-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 12px; }
+.sort-label {
+  font-family: var(--oa-font-mono); font-size: 0.6875rem; letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--oa-text-secondary); margin-right: 4px;
+}
+.copy-button.is-active, .copy-button.is-active:hover {
+  background: var(--oa-accent); border-color: var(--oa-accent); color: var(--oa-accent-on);
+}
+.copy-button .count { font-variant-numeric: tabular-nums; opacity: 0.85; margin-left: 2px; }
+.results-header .query-echo { margin-top: 8px; }
+.expandable { margin-top: 8px; }
+.expandable .card-abstract { margin-top: 0; max-width: 680px; }
+.card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.type-badge { text-transform: none; }
+/* On a ticked card the tint behind the badge is the badge's own colour */
+.card-selected .type-badge { background: var(--oa-surface); }
+.detail-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; font-size: 0.8125rem; line-height: 1.375rem; }
+.detail-facts dt { color: var(--oa-text-secondary); }
+.detail-facts dd { overflow-wrap: anywhere; }
+
+/* The one-sentence machine summary under a paper's facts */
+.tldr { margin: 8px 0 0; max-width: 680px; font-size: 0.8125rem; line-height: 1.375rem; color: var(--oa-text-strong); }
+.tldr-label {
+  margin-right: 8px;
+  font-family: var(--oa-font-mono); font-size: 0.6875rem; letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--oa-text-secondary);
+}
+
+/* What a citation is for. Each purpose has one of the family's hues. */
+.intent {
+  display: inline-block; padding: 1px 6px; border-radius: var(--oa-radius-xs);
+  font-family: var(--oa-font-mono); font-size: 0.6875rem; line-height: 1rem; letter-spacing: 0.02em; white-space: nowrap;
+  color: var(--oa-chip-fg); background: var(--oa-chip-bg);
+}
+.intent-background { color: var(--oa-intent-bg-fg); background: var(--oa-intent-bg-bg); }
+.intent-methodology { color: var(--oa-chip-fg); background: var(--oa-chip-bg); }
+.intent-result { color: var(--oa-intent-result-fg); background: var(--oa-intent-result-bg); }
+
+/* The passages in which a paper is cited */
+.contexts { margin-top: 8px; display: grid; gap: 6px; justify-items: start; }
+.context {
+  margin: 0; padding: 2px 0 2px 10px; max-width: 680px;
+  border-left: 2px solid var(--oa-border-strong);
+  font-size: 0.8125rem; line-height: 1.375rem; color: var(--oa-text-strong);
+}
+.context .intent { margin-left: 6px; }
+
+/* A view opened inside another: a paper's citations under the paper */
+.inline-panel:not(:empty) { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--oa-border); }
+.inline-panel .results-header h2 { font-size: 1.0625rem; }
+
+/* The two lists recommendations are steered by */
+.seed-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 0 0 12px; }
+.seed-list { padding: 10px 12px; border: 1px solid var(--oa-border); border-radius: var(--oa-radius); background: var(--oa-surface); }
+.seed-list h3 {
+  margin: 0 0 4px;
+  font-family: var(--oa-font-mono); font-size: 0.6875rem; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--oa-text-secondary);
+}
+.seed-list h3 .count { margin-left: 4px; color: var(--oa-text-strong); }
+.seed-list .plain-list li { font-size: 0.8125rem; line-height: 1.25rem; }
+/* A seed with no title is shown by its 40-character ID, which must wrap, not push the button out */
+.seed-list { min-width: 0; }
+.seed-list .plain-list li > span { min-width: 0; overflow-wrap: anywhere; }
+.seed-list .plain-list li > .copy-button { flex-shrink: 0; }
+.button-row .muted { font-size: 0.8125rem; }
+
+/* A passage found inside a paper */
+.passage { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--oa-border-subtle); }
+.passage-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 4px; font-size: 0.75rem; }
+.passage-section { font-weight: 500; color: var(--oa-text-strong); }
+.passage-text { max-width: 720px; font-size: 0.8125rem; line-height: 1.4375rem; color: var(--oa-text); white-space: pre-line; }
+mark { background: var(--oa-accent-soft); color: var(--oa-text); padding: 0 1px; border-radius: var(--oa-radius-xs); }
+
+/* Counts of different widths must not shift the bars */
+.hbar-value { min-width: 4ch; text-align: right; }
