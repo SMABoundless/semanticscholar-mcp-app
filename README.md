@@ -17,6 +17,8 @@ This is an unofficial app. It is not affiliated with or endorsed by Semantic Sch
 
 - **The whole corpus as files.** Semantic Scholar publishes its papers, abstracts, citations, authors, summaries, embeddings and open-access full text as datasets for download. The app lists them and hands over the download links; it downloads nothing itself.
 
+- **Snowballing.** From a few papers you already know are relevant, the app gathers the papers they cite and the papers that cite them, and ranks those by how many of your papers each is linked to. Each link says what the citation is for and whether it is influential.
+
 It also checks reference lists: give it a bibliography in any citation style and it says which references exist, which differ from the paper they point to, and which it cannot find.
 
 ## Tools
@@ -41,6 +43,7 @@ It also checks reference lists: give it a bibliography in any citation style and
 | `snippet_search` | Passages from inside papers that answer a question |
 | `check_references` | Check up to 50 references (identifiers or citations in any style) against Semantic Scholar |
 | `cluster_papers` | Divide up to 500 papers (a search, a list of IDs, the papers citing a paper, or the last results) into groups of similar papers, from Semantic Scholar's SPECTER2 embeddings |
+| `snowball_papers` | From up to 50 seed papers, the papers they cite and the papers that cite them, ranked by how many seeds each is linked to |
 | `export_papers` | RIS, BibTeX or CSV of the last results, or of papers named by ID |
 | `dataset_list` | The datasets Semantic Scholar publishes for download, and its releases |
 | `dataset_files` | One dataset's documentation, its files with their sizes, and the links to download them |
@@ -72,6 +75,7 @@ Things to know:
 | Titles | `paper_autocomplete` | Open a suggestion |
 | References check | `check_references` | See which references were found, which need a look and why, and which were not found; check the ones not reached; export the papers found; copy the ones not found |
 | Groups | `cluster_papers` | See the papers on a map and as groups, each with the words that set its titles apart; pick out a group on the map; open a group as cards in order of typical, most cited or newest; ask for more or fewer groups; tick a group and export it |
+| Snowball | `snowball_papers` | See the seeds and what was read for each; narrow to papers linked to at least two, three or more seeds; take only what the seeds cite or only what cites them; count influential links only; tick the papers that belong and add them to the seeds for another round; export |
 | Export | `export_papers` | Download the file or copy its text |
 | Datasets | `dataset_list` | Read what each dataset holds and its documentation, pick a release, open a dataset's files under it, or the changes since an earlier release |
 | Dataset files | `dataset_files` | See each file's size and how long the links work; save a script that downloads every file, save or copy the list of links, or download one file |
@@ -188,6 +192,22 @@ The papers found are held for export, so "export those" after a check gives a cl
 
 Groups shade into each other: a paper near the edge of one could as well sit in the next. Fewer than 8 papers are not divided.
 
+### Snowballing
+
+`snowball_papers` is citation chasing. You name the papers you already know belong (the seeds, up to 50). It reads each seed's reference list (backward) and the papers that cite it (forward), removes repeats and the seeds themselves, and ranks what is left by how many seeds each paper is linked to. A paper tied to several of your seeds probably belongs with them whatever words it uses, which is how this finds papers a keyword search misses.
+
+- **The order.** A paper linked to more seeds comes first. Among papers linked to as many, the one with more influential links comes first, then the more cited. With one seed every paper is linked once, so several seeds are what make the order tell.
+- **What each link says.** For every candidate the view shows which seeds cite it and which it cites, and for each of those whether Semantic Scholar judges the citation influential and what it is for (background, methodology, result).
+- **Narrowing.** `min_seeds` keeps papers linked to at least that many seeds; `direction` takes only what the seeds cite (`backward`) or only what cites them (`forward`); `intent` and `influential_only` count only links of that kind; `year` keeps a range of publication years. Forward with `intent` set to methodology, for instance, finds papers that used the seeds' methods.
+- **Another round.** In the view, tick the candidates that belong and press "Add the ticked to the seeds": the snowballing runs again with them among the seeds, reading only the new ones.
+- **Time.** A seed takes two requests or more, about a second each, so about a dozen seeds fit in one call. With more, the reply says how many are waiting and the view has a "Carry on" button; nothing already read is read again. What was read is held for an hour, so changing a filter costs one request.
+
+Three limits to know about:
+
+- **Some publishers withhold reference lists from Semantic Scholar.** For such a seed the backward step finds nothing (papers in ACM proceedings, The BMJ and the Cochrane Database were examples in December 2026). The reply and the view name those seeds, so you can check their reference lists by hand or in another index.
+- **Citing papers are read newest first, 1,000 for each seed** unless `citations_per_seed` asks for more (up to 5,000). A seed cited more often than that contributes only its newest citing papers, and the reply says so.
+- **One step only.** The seeds' own references and citing papers are read, not theirs in turn; adding candidates to the seeds is how to go further. A reference Semantic Scholar could not match to a paper is counted and left out.
+
 ### Exporting
 
 `export_papers` writes RIS (Zotero, EndNote, Mendeley, Covidence, Rayyan), BibTeX or CSV. With no IDs it exports the most recent results, which after a bulk search is the whole batch of up to 1,000, not only the page shown. With IDs it exports those papers, up to 500. A paper that appears twice, by ID or by DOI, is written once. In a view, tick papers on as many pages as you like and press a format.
@@ -209,7 +229,7 @@ A tool's reply has two halves: text for the model to read, and data for the view
 
 ### What the server keeps
 
-Nothing is written to disk. While it runs, the server holds in memory the last list of results (for "export those"), up to 2,000 papers it has shown (so papers ticked on several pages can be exported without asking again) and up to 3,000 embeddings (so the same papers can be grouped again without asking). The dates of the dataset releases are kept for an hour. Download links are not kept. All are gone when the server stops.
+Nothing is written to disk. While it runs, the server holds in memory the last list of results (for "export those"), up to 2,000 papers it has shown (so papers ticked on several pages can be exported without asking again) and up to 3,000 embeddings (so the same papers can be grouped again without asking). For snowballing it holds, for an hour, which papers each seed cites and is cited by (IDs, years and citation counts only), so a snowballing can be carried on or narrowed without reading the seeds again. The dates of the dataset releases are kept for an hour. Download links are not kept. All are gone when the server stops.
 
 ### Other services contacted
 
@@ -220,7 +240,7 @@ Nothing is written to disk. While it runs, the server holds in memory the last l
 ```bash
 npm test             # offline: unit tests, and end-to-end tests with Semantic Scholar replaced by canned replies
 npm run build        # type-checks the views against the server's output types, then builds everything
-npm run test:live    # every tool against the real API; needs the network and a key, makes about 70 requests
+npm run test:live    # every tool against the real API; needs the network and a key, makes about 90 requests
 npm run preview      # writes dist/preview/*.html: each view with made-up data, to open in a browser
 ```
 
@@ -246,6 +266,8 @@ The preview pages check layout and colour only. Links, the clipboard, downloads 
 - A PubMed Central ID is taken as its number, without "PMC".
 - The plain `embedding` field gives the older SPECTER vector; SPECTER2 is `embedding.specter_v2`. Embeddings come with relevance search, single papers and batches, and are refused on bulk search, citations and recommendations. Each is about 15 kB, so they are asked for 250 papers at a time.
 - A reference Semantic Scholar could not match to a paper has a title and no ID.
+- When a publisher does not let Semantic Scholar give out a paper's references, the reference list comes back empty with a notice in `citingPaperInfo.openAccessPdf.disclaimer` that the references were "elided by the publisher". `paper_references` and `snowball_papers` read that notice and say so, where they would otherwise report that the paper has no references.
+- A citation or reference list can be read only as far as 10,000: `offset + limit` must stay below that.
 - The Datasets API answers "latest" in place of a release date, but its reply for a dataset's files does not say which release that was, so the server turns "latest" into a date first. A date that is not a release is refused; the server answers with the releases on either side. Download links cannot be asked for their size with HEAD (they are signed for GET only), so the first byte is asked for.
 - The citing passages of one citation are often the same passage at growing lengths; the longest is kept.
 

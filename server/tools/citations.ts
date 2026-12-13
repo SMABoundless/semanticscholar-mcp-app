@@ -3,7 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { EDGE_FIELDS, GRAPH_API, INTENTS, MAX_BULK_LIMIT } from "../constants.js";
 import type { CitationOutput, CitationsOutput } from "../output-types.js";
-import { type S2Edge, type S2Page, type S2Paper, LONG_LIST_NOTE, boundedList, forList, num, offsetPage, paperBrief, paperEntry, toCitation, toPaper } from "../services/papers.js";
+import { type S2Edge, type S2Page, type S2Paper, LONG_LIST_NOTE, boundedList, forList, num, offsetPage, paperBrief, paperEntry, referencesWithheld, toCitation, toPaper } from "../services/papers.js";
 import { READ_ONLY_ANNOTATIONS, toolError, toolResult } from "../services/result.js";
 import { idPath, normalizePaperId, s2Request } from "../services/s2-client.js";
 import { remember, seenPaper } from "../services/store.js";
@@ -87,6 +87,7 @@ async function run(direction: Direction, rawId: string, limit: number, offset: n
     filter: { intent: intent ?? null, influential_only: influentialOnly },
     fetched: fetched.length,
     counts,
+    withheld: direction === "references" && referencesWithheld(data),
     citations: kept.map(c => ({ ...c, paper: forList(c.paper) })),
   };
 
@@ -96,7 +97,10 @@ async function run(direction: Direction, rawId: string, limit: number, offset: n
     ? `Cited ${num(header.citation_count)} times${header.influential_citation_count != null ? `, ${num(header.influential_citation_count)} of them influential` : ""}.`
     : `${num(header.reference_count ?? 0)} references.`);
   if (fetched.length === 0) {
-    lines.push(offset > 0 ? "Nothing on this page." : direction === "citations" ? "Semantic Scholar lists no citing papers." : "Semantic Scholar lists no references for this paper.");
+    lines.push(offset > 0 ? "Nothing on this page."
+      : direction === "citations" ? "Semantic Scholar lists no citing papers."
+      : referencesWithheld(data) ? "The publisher of this paper withholds its reference list from Semantic Scholar, so the references cannot be listed here. Tell the user to look at the paper itself or another index."
+      : "Semantic Scholar lists no references for this paper.");
     return toolResult(lines.join("\n"), output);
   }
   const range = `${num(output.page.offset + 1)}–${num(output.page.offset + fetched.length)}`;

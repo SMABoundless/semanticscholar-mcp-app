@@ -30,7 +30,7 @@ const papers = (from: number, to: number) => Array.from({ length: to - from + 1 
 test("every tool has a view, and every view is served", async () => {
   await withServer([], async h => {
     const { tools } = await h.client.listTools();
-    assert.equal(tools.length, 22);
+    assert.equal(tools.length, 23);
     const { resources } = await h.client.listResources();
     const served = new Set(resources.map(r => r.uri));
     for (const tool of tools) {
@@ -1035,4 +1035,228 @@ test("a long run of updates keeps its links out of the way and its text short", 
     assert.ok(linked.text.length < LONGEST_TEXT + 6000, `with links the text is ${linked.text.length} characters`);
     assert.match(linked.text, /This list is too long to give whole: 1–\d+ in full, \d+–\d+ in one line each, and \d+–480 are not listed here\. Every file and its link is in the view/);
   }));
+});
+
+// ---------- snowball_papers ----------
+
+const LINK_FIELDS = "paperId,year,citationCount,isInfluential,intents";
+/** A citation as the snowballing asks for it: the paper at the far end, and what the link is. */
+const tie = (side: "citedPaper" | "citingPaper", n: number | null, over: { influential?: boolean; intents?: string[]; year?: number | null; citations?: number } = {}) => ({
+  isInfluential: over.influential ?? false, intents: over.intents ?? [],
+  [side]: n == null ? { paperId: null } : { paperId: sha(n), year: over.year === undefined ? 2020 : over.year, citationCount: over.citations ?? n },
+});
+const cited = (n: number | null, over = {}) => tie("citedPaper", n, over);
+const citing = (n: number | null, over = {}) => tie("citingPaper", n, over);
+/** Papers by ID, as the batch endpoint gives them: the ID's number says which paper. */
+const byId: Route = { name: "papers by ID", match: post("/paper/batch"), reply: (c: any) => (c.body.ids as string[]).map(id => (/^0+\d+$/.test(id) && Number(id) < 9000 ? paper(Number(id)) : null)) };
+const linksOf = (n: number, side: "references" | "citations", data: unknown[], more: Record<string, unknown> = {}): Route =>
+  ({ name: `${side} of ${n}`, match: get(`/paper/${sha(n)}/${side}`, { fields: LINK_FIELDS, offset: "0" }), reply: { offset: 0, data, ...more } });
+const asked = (h: Harness, n: number, side: string) => h.calls.filter(c => c.url.pathname === `/graph/v1/paper/${sha(n)}/${side}`);
+
+test("snowball_papers gathers what the seeds cite and what cites them, and ranks by seeds linked", async () => {
+  const routes: Route[] = [
+    byId,
+    linksOf(1, "references", [cited(10), cited(11, { influential: true, intents: ["methodology"] }), cited(2), cited(null)]),
+    linksOf(1, "citations", [citing(20), citing(21, { citations: 400 })]),
+    linksOf(2, "references", [cited(10), cited(12)]),
+    linksOf(2, "citations", [citing(20, { intents: ["background"] }), citing(1)]),
+    linksOf(3, "references", [cited(10, { intents: ["background"] })]),
+    linksOf(3, "citations", [citing(20), citing(22, { year: 2024 })]),
+  ];
+  await withServer(routes, async h => {
+    const { text, data } = await call(h, "snowball_papers", { seed_ids: [sha(1), sha(2), sha(3), "DOI:10.9999/unknown"] });
+    // 10 and 20 are linked to all three seeds; 20 comes first as the more cited. Then 11 (influential), 21 (most cited), 22, 12.
+    assert.deepEqual(data.candidates.map((c: any) => Number(c.paper.id)), [20, 10, 11, 21, 22, 12]);
+    assert.deepEqual(data.candidates.map((c: any) => c.seeds), [3, 3, 1, 1, 1, 1]);
+    assert.deepEqual(data.by_seeds, [{ seeds: 3, papers: 2 }, { seeds: 1, papers: 4 }]);
+    assert.equal(data.candidates_total, 6);
+    assert.deepEqual(data.candidates[1].links, [
+      { seed: 1, kind: "cited_by_seed", influential: false, intents: [] },
+      { seed: 2, kind: "cited_by_seed", influential: false, intents: [] },
+      { seed: 3, kind: "cited_by_seed", influential: false, intents: ["background"] },
+    ]);
+    assert.deepEqual([data.candidates[0].cited_by_seeds, data.candidates[0].cites_seeds], [0, 3]);
+    assert.equal(data.candidates[1].paper.title, "Example paper 10", "the candidates returned are fetched in full");
+    assert.deepEqual(data.not_found, ["DOI:10.9999/unknown"]);
+    assert.deepEqual(data.seeds.map((s: any) => [s.number, s.state, s.references_read, s.references_unmatched, s.citations_read, s.linked_seeds]), [
+      [1, "read", 3, 1, 2, 1], [2, "read", 2, 0, 2, 1], [3, "read", 1, 0, 2, 0],
+    ]);
+    assert.equal(data.waiting, 0);
+    assert.match(text, /^## Snowballing from 3 seed papers/);
+    assert.match(text, /6 candidate papers, the seeds themselves left out\. Linked to 3 seeds: 2; Linked to 1 seed: 4\./);
+    assert.match(text, /1\. Example paper 1 \(2021\) — 3 references read \(1 more are not matched to a paper\) — 2 citing papers read — linked to 1 other seed — ID: `0+1`/);
+    assert.match(text, /### 2\. Example paper 10 \(2020\)[\s\S]*?\*\*Linked to 3 of 3 seeds:\*\* cited by seeds 1, 2 and 3 \(background\)/);
+    assert.match(text, /\*\*Linked to 1 of 3 seeds:\*\* cited by seed 1 \(influential, methodology\)/);
+    assert.match(text, /Not known to Semantic Scholar: DOI:10\.9999\/unknown/);
+    // Six links were read, and two batches asked for: the seeds, then the candidates
+    assert.equal(h.calls.filter(c => c.method === "GET").length, 6);
+    assert.deepEqual(h.calls.filter(c => c.method === "POST").map(c => (c.body!.ids as string[]).length), [4, 6]);
+    assert.equal(asked(h, 1, "references")[0].url.searchParams.get("limit"), "1000");
+
+    // Asking again with something changed reads nothing again: the links are held, and so are the papers
+    const before = h.calls.length;
+    const tight = await call(h, "snowball_papers", { seed_ids: [sha(1), sha(2), sha(3)], min_seeds: 2 });
+    assert.deepEqual(tight.data.candidates.map((c: any) => Number(c.paper.id)), [20, 10]);
+    assert.equal(tight.data.candidates_total, 2);
+    assert.equal(tight.data.by_seeds.length, 2, "the count by seeds covers every candidate");
+    assert.match(tight.text, /Kept: linked to at least 2 seeds\./);
+    const forward = await call(h, "snowball_papers", { seed_ids: [sha(1), sha(2), sha(3)], direction: "forward", intent: "background" });
+    assert.deepEqual(forward.data.candidates.map((c: any) => [Number(c.paper.id), c.seeds]), [[20, 1]], "only the link with that purpose counts");
+    assert.deepEqual(forward.data.seeds.map((s: any) => s.references_read), [null, null, null]);
+    assert.match(forward.text, /Forward only: the papers that cite the seeds\./);
+    const recent = await call(h, "snowball_papers", { seed_ids: [sha(1), sha(2), sha(3)], year: "2024-", limit: 1 });
+    assert.deepEqual(recent.data.candidates.map((c: any) => Number(c.paper.id)), [22]);
+    const none = await call(h, "snowball_papers", { seed_ids: [sha(1), sha(2), sha(3)], min_seeds: 4 });
+    assert.equal(none.data.candidates.length, 0);
+    assert.match(none.text, /None is linked to 4 seeds or more\. Pass a lower min_seeds\./);
+    assert.equal(h.calls.length, before, "nothing was asked of Semantic Scholar again");
+
+    // The candidates last returned are what an export takes
+    const file = await call(h, "export_papers", { format: "csv" });
+    assert.equal(file.data.records, 1);
+    assert.match(file.data.content, /Example paper 22/);
+  });
+});
+
+test("snowball_papers stops starting seeds when its time is up, and carries on from there when asked again", async () => {
+  const { snowballBudget } = await import("../../server/tools/snowball.js");
+  const routes: Route[] = [byId];
+  for (const n of [1, 2, 3]) routes.push(linksOf(n, "references", [cited(10)]), linksOf(n, "citations", [citing(20 + n)]));
+  await withServer(routes, async h => {
+    await call(h, "snowball_papers", { seed_ids: [sha(1)] });
+    snowballBudget.ms = -1;
+    const part = await call(h, "snowball_papers", { seed_ids: [sha(1), sha(2), sha(3)] });
+    assert.deepEqual(part.data.seeds.map((s: any) => s.state), ["read", "waiting", "waiting"], "the seed already read costs nothing, so it is used");
+    assert.equal(part.data.waiting, 2);
+    assert.deepEqual(part.data.candidates.map((c: any) => Number(c.paper.id)), [21, 10]);
+    assert.match(part.text, /\*\*1 of the 3 seeds have been read so far\*\*/);
+    assert.ok(part.text.includes(`Call snowball_papers again with these seed_ids and the same other arguments: ${JSON.stringify([sha(1), sha(2), sha(3)])}`));
+    assert.match(part.text, /2\. Example paper 2 \(2022\) — not read yet/);
+    assert.ok(!part.result.isError);
+
+    snowballBudget.ms = 60_000;
+    const whole = await call(h, "snowball_papers", { seed_ids: [sha(1), sha(2), sha(3)] });
+    assert.deepEqual(whole.data.seeds.map((s: any) => s.state), ["read", "read", "read"]);
+    assert.equal(whole.data.candidates[0].seeds, 3);
+    assert.ok(!/have been read so far/.test(whole.text));
+    for (const n of [1, 2, 3]) for (const side of ["references", "citations"]) assert.equal(asked(h, n, side).length, 1, `${side} of seed ${n} were read once`);
+  });
+});
+
+test("snowball_papers reads a seed's citing papers as far as asked, newest first, and says when there are more", async () => {
+  const many = (from: number, count: number) => Array.from({ length: count }, (_, i) => citing(1000 + from + i));
+  const page = (offset: number, limit: number, count: number, next: number | null): Route => ({
+    name: `citations from ${offset}`, match: get(`/paper/${sha(1)}/citations`, { offset: String(offset), limit: String(limit) }),
+    reply: { offset, ...(next != null ? { next } : {}), data: many(offset, count) },
+  });
+  const routes: Route[] = [
+    { name: "papers by ID", match: post("/paper/batch"), reply: (c: any) => (c.body.ids as string[]).map(id => paper(Number(id), Number(id) === 1 ? { citationCount: 2500 } : {})) },
+    page(0, 1000, 1000, 1000), page(1000, 500, 500, 1500), page(1500, 1000, 1000, null),
+  ];
+  await withServer(routes, async h => {
+    const first = await call(h, "snowball_papers", { seed_ids: [sha(1)], direction: "forward", citations_per_seed: 1500, limit: 2 });
+    assert.deepEqual(first.data.seeds.map((s: any) => [s.citations_read, s.citations_cut]), [[1500, true]]);
+    assert.equal(first.data.candidates_total, 1500);
+    assert.match(first.text, /the newest 1,500 of its 2,500 citing papers read/);
+    assert.match(first.text, /For seed 1 only the newest citing papers were read/);
+    assert.match(first.text, /With one seed every candidate is linked once/);
+    assert.match(first.text, /### The 2 most connected of 1,500 candidates/);
+    // Asking for more carries on from where the reading stopped
+    const more = await call(h, "snowball_papers", { seed_ids: [sha(1)], direction: "forward", citations_per_seed: 3000, limit: 2 });
+    assert.deepEqual(more.data.seeds.map((s: any) => [s.citations_read, s.citations_cut]), [[2500, false]]);
+    assert.deepEqual(asked(h, 1, "citations").map(c => c.url.searchParams.get("offset")), ["0", "1000", "1500"]);
+    assert.equal(asked(h, 1, "references").length, 0, "forward only: the references are not read");
+  });
+});
+
+test("snowball_papers says when a publisher withholds a seed's references, and so does paper_references", async () => {
+  const notice = "Notice: The following paper fields have been elided by the publisher: {'references'}. Paper or abstract available at https://doi.org/10.1234/example.1.";
+  const withheld = { offset: 0, data: null, citingPaperInfo: { openAccessPdf: { url: "", status: "CLOSED", license: null, disclaimer: notice }, title: "Example paper 1" } };
+  const routes: Route[] = [
+    byId,
+    { name: "references of 1", match: get(`/paper/${sha(1)}/references`), reply: withheld },
+    linksOf(1, "citations", [citing(20)]),
+    linksOf(2, "references", []),
+    linksOf(2, "citations", [citing(20)]),
+    { name: "header", match: get(`/paper/${sha(1)}`), reply: paper(1) },
+  ];
+  await withServer(routes, async h => {
+    const { text, data } = await call(h, "snowball_papers", { seed_ids: [sha(1), sha(2)] });
+    assert.deepEqual(data.seeds.map((s: any) => [s.references_withheld, s.references_read]), [[true, 0], [false, 0]]);
+    assert.match(text, /\*\*The publisher of seed 1 withholds its reference list from Semantic Scholar\*\*, so the papers it cites are not among the candidates\./);
+    assert.match(text, /1\. Example paper 1 \(2021\) — its 30 references are withheld by the publisher — 1 citing paper read/);
+    assert.match(text, /2\. Example paper 2 \(2022\) — Semantic Scholar lists no references for it — 1 citing paper read/);
+    assert.equal(data.candidates[0].seeds, 2);
+
+    const refs = await call(h, "paper_references", { paper_id: sha(1) });
+    assert.equal(refs.data.withheld, true);
+    assert.equal(refs.data.citations.length, 0);
+    assert.match(refs.text, /The publisher of this paper withholds its reference list from Semantic Scholar/);
+  });
+});
+
+test("snowball_papers goes on past a seed it cannot read, and stops at a failure that would meet the next seed too", async () => {
+  const routes: Route[] = [
+    byId,
+    linksOf(1, "references", [cited(10)]), { name: "citations of 1", match: get(`/paper/${sha(1)}/citations`), reply: { error: "Paper not found" }, status: 404 },
+    linksOf(2, "references", [cited(10)]), linksOf(2, "citations", []),
+    { name: "references of 3", match: get(`/paper/${sha(3)}/references`), reply: { message: "Internal server error" }, status: 500 },
+    linksOf(4, "references", [cited(10)]), linksOf(4, "citations", []),
+  ];
+  await withServer(routes, async h => {
+    const { text, data, result } = await call(h, "snowball_papers", { seed_ids: [sha(1), sha(2), sha(3), sha(4)] });
+    assert.ok(!result.isError);
+    assert.deepEqual(data.seeds.map((s: any) => s.state), ["failed", "read", "failed", "waiting"]);
+    assert.equal(data.waiting, 1);
+    assert.match(data.seeds[2].problem, /not answering at the moment \(HTTP 500\)/);
+    assert.deepEqual(data.candidates.map((c: any) => [Number(c.paper.id), c.seeds]), [[10, 1]], "only the seed read in full is counted");
+    assert.match(text, /\*\*1 of the 4 seeds have been read so far\*\*/);
+    assert.match(text, /2 seeds could not be read \(see the list of seeds\)\. The next call tries again\./);
+    assert.match(text, /3\. Example paper 3 \(2023\) — could not be read: Semantic Scholar is not answering at the moment/);
+    assert.equal(asked(h, 3, "references").length, 4, "a server error is tried again three times");
+    assert.equal(asked(h, 4, "references").length, 0, "the seed after it is left for the next call");
+  });
+});
+
+test("snowball_papers starts from the most recent results when no seeds are named, and refuses what it cannot read", async () => {
+  const routes: Route[] = [
+    { name: "search", match: get("/paper/search"), reply: { total: 2, offset: 0, data: [paper(1), paper(2)] } },
+    byId,
+    linksOf(1, "references", [cited(10)]), linksOf(1, "citations", []),
+    linksOf(2, "references", [cited(10)]), linksOf(2, "citations", []),
+  ];
+  await withServer(routes, async h => {
+    const nothing = await call(h, "snowball_papers", {});
+    assert.equal(nothing.data.seeds_from, "none");
+    assert.match(nothing.text, /There are no papers to start from\. Pass seed_ids, or run a search first\./);
+    const unknown = await call(h, "snowball_papers", { seed_ids: ["DOI:10.9999/unknown"] });
+    assert.match(unknown.text, /None of the seed papers named is known to Semantic Scholar\. Not known to Semantic Scholar: DOI:10\.9999\/unknown/);
+
+    await call(h, "paper_search", { query: "seeds" });
+    const { text, data } = await call(h, "snowball_papers", {});
+    assert.equal(data.seeds_from, "last_results");
+    assert.deepEqual(data.seeds.map((s: any) => Number(s.id)), [1, 2]);
+    assert.deepEqual(data.candidates.map((c: any) => [Number(c.paper.id), c.seeds]), [[10, 2]]);
+    assert.match(text, /The seeds are the most recent list of papers\./);
+
+    const year = await h.client.callTool({ name: "snowball_papers", arguments: { seed_ids: [sha(1)], year: "lately" } });
+    assert.ok(year.isError);
+    assert.match(textOf(year), /The year "lately" is not one this tool reads/);
+    const tooMany = await h.client.callTool({ name: "snowball_papers", arguments: { seed_ids: Array.from({ length: 51 }, (_, i) => sha(i + 1)) } });
+    assert.ok(tooMany.isError);
+    const tooFew = await h.client.callTool({ name: "snowball_papers", arguments: { seed_ids: [sha(1)], citations_per_seed: 50 } });
+    assert.ok(tooFew.isError);
+  });
+});
+
+test("a long list of candidates stays readable in the text and whole in the view", async () => {
+  const routes: Route[] = [byId, linksOf(1, "references", Array.from({ length: 300 }, (_, i) => cited(100 + i))), linksOf(1, "citations", [])];
+  await withServer(routes, async h => {
+    const { text, data } = await call(h, "snowball_papers", { seed_ids: [sha(1)], limit: 300 });
+    assert.equal(data.candidates.length, 300);
+    assert.ok(text.length < LONGEST_TEXT, `${text.length} characters`);
+    assert.match(text, /This list is too long to give whole: 1–\d+ in full, \d+–\d+ in one line each/);
+    assert.match(text, /— linked to 1 seed: cited by seed 1 — ID: `/);
+    assert.match(text, /pass a smaller limit or a higher min_seeds/);
+  });
 });

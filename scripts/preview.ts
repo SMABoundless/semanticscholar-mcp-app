@@ -22,7 +22,7 @@ import type {
   ClusterPapersOutput, GroupedPaper, PaperGroup,
   DatasetFile, DatasetFilesOutput, DatasetListOutput, DatasetUpdatesOutput,
   CitationsOutput, ExportOutput, PaperAuthorsOutput, PaperBatchOutput, PaperDetailOutput, PaperOutput, PaperSearchOutput,
-  RecommendationsOutput, SnippetSearchOutput,
+  RecommendationsOutput, SnippetSearchOutput, SnowballCandidate, SnowballLink, SnowballOutput, SnowballSeed,
 } from "../server/output-types.js";
 
 const UI = "dist/ui";
@@ -299,6 +299,48 @@ const datasetList: DatasetListOutput = {
   ],
 };
 
+const snowSeed = (n: number, over: Partial<SnowballSeed> = {}): SnowballSeed => ({
+  number: n + 1, id: id(40 + n), title: TITLES[n % TITLES.length], year: 2024 - n, url: `https://www.semanticscholar.org/paper/${id(40 + n)}`,
+  citation_count: [320, 4650, 88, 143, 12, 2104][n % 6], reference_count: [45, 30, 61, 38, 52, 5][n % 6],
+  state: "read", references_read: [43, 0, 57, 38, 49, 0][n % 6], references_unmatched: [2, 0, 4, 0, 3, 0][n % 6], references_withheld: n % 6 === 1,
+  citations_read: [320, 1000, 88, 143, 12, 1000][n % 6], citations_cut: n % 6 === 1 || n % 6 === 5, linked_seeds: [2, 1, 3, 2, 0, 1][n % 6], problem: null,
+  ...over,
+});
+const link = (seed: number, kind: SnowballLink["kind"], influential = false, intents: string[] = []): SnowballLink => ({ seed, kind, influential, intents });
+const snowCandidate = (n: number, links: SnowballLink[]): SnowballCandidate => ({
+  paper: paper(n),
+  seeds: new Set(links.map(l => l.seed)).size,
+  cited_by_seeds: links.filter(l => l.kind === "cited_by_seed").length,
+  cites_seeds: links.filter(l => l.kind === "cites_seed").length,
+  influential_links: links.filter(l => l.influential).length,
+  links,
+});
+const snowball: SnowballOutput = {
+  direction: "both", seeds_from: "ids", seeds: [0, 1, 2, 3, 4, 5].map(n => snowSeed(n)), not_found: ["DOI:10.9999/none"], waiting: 0, citations_per_seed: 1000,
+  filter: { year: null, intent: null, influential_only: false, min_seeds: 1 },
+  candidates_total: 3265,
+  by_seeds: [{ seeds: 5, papers: 1 }, { seeds: 4, papers: 3 }, { seeds: 3, papers: 9 }, { seeds: 2, papers: 111 }, { seeds: 1, papers: 3141 }],
+  candidates: [
+    snowCandidate(4, [link(2, "cites_seed"), link(3, "cites_seed", false, ["background"]), link(4, "cites_seed", true, ["methodology"]), link(5, "cites_seed"), link(6, "cites_seed")]),
+    snowCandidate(5, [link(1, "cited_by_seed", true, ["methodology", "background"]), link(3, "cited_by_seed", false, ["background"]), link(4, "cited_by_seed"), link(6, "cites_seed", false, ["result"])]),
+    snowCandidate(6, [link(2, "cites_seed"), link(4, "cites_seed"), link(5, "cites_seed"), link(6, "cites_seed")]),
+    snowCandidate(7, [link(1, "cited_by_seed", false, ["background"]), link(3, "cited_by_seed", false, ["background"]), link(5, "cited_by_seed", true, ["methodology"])]),
+    snowCandidate(8, [link(1, "cites_seed", false, ["methodology"]), link(3, "cites_seed")]),
+    snowCandidate(9, [link(4, "cited_by_seed", false, ["background"]), link(4, "cites_seed")]),
+    snowCandidate(10, [link(6, "cites_seed", true)]),
+    snowCandidate(11, [link(3, "cited_by_seed")]),
+  ],
+};
+const snowballWaiting: SnowballOutput = {
+  ...snowball, seeds_from: "last_results", not_found: [],
+  seeds: Array.from({ length: 14 }, (_, n) => (n < 9 ? snowSeed(n, { references_withheld: false, references_read: 40 + n, citations_cut: false, citations_read: 60 + 9 * n, citation_count: 60 + 9 * n })
+    : n === 9 ? snowSeed(n, { state: "failed", references_read: null, citations_read: null, references_withheld: false, citations_cut: false, linked_seeds: 0, problem: "Semantic Scholar is not answering at the moment (HTTP 503). Try again shortly." })
+    : snowSeed(n, { state: "waiting", references_read: null, citations_read: null, references_withheld: false, citations_cut: false, linked_seeds: 0 }))),
+  waiting: 4, candidates_total: 912,
+  by_seeds: [{ seeds: 4, papers: 2 }, { seeds: 3, papers: 14 }, { seeds: 2, papers: 96 }, { seeds: 1, papers: 800 }],
+  candidates: snowball.candidates.slice(1, 6),
+};
+
 const PAGES: Record<string, { view: string; data: object }> = {
   "paper-search": { view: "paper-search", data: search },
   "paper-search-empty": { view: "paper-search", data: { query: "a search that finds nothing", filters: [], page: { total: 0, offset: 0, count: 0, limit: 10, next: null }, papers: [] } satisfies PaperSearchOutput },
@@ -320,6 +362,8 @@ const PAGES: Record<string, { view: string; data: object }> = {
   "check-references": { view: "check-references", data: checked },
   "cluster-papers": { view: "cluster-papers", data: grouped },
   "cluster-papers-few": { view: "cluster-papers", data: { ...grouped, source: { kind: "ids", label: "5 papers named by ID" }, considered: 5, left_out: 0, placed: 5, groups: [{ ...previewGroups[3], number: 1, size: 5, terms: [], papers: previewGroups[3].papers.slice(0, 5) }], separation: 0, map_kept: 1, without_embedding: [], seed: null } satisfies ClusterPapersOutput },
+  "snowball-papers": { view: "snowball-papers", data: snowball },
+  "snowball-papers-waiting": { view: "snowball-papers", data: snowballWaiting },
   "export-papers": { view: "export-papers", data: exported },
   "dataset-list": { view: "dataset-list", data: datasetList },
   "dataset-list-older": { view: "dataset-list", data: { ...datasetList, release: "2026-11-10", datasets: datasetList.datasets.slice(0, 3) } satisfies DatasetListOutput },
@@ -374,6 +418,7 @@ const REPLIES: Record<string, object> = {
   cluster_papers: { ...grouped, source: { kind: "ids", label: grouped.source.label }, left_out: 0, groups_asked: 4 } satisfies ClusterPapersOutput,
   dataset_files: datasetFiles,
   dataset_updates: datasetUpdates,
+  snowball_papers: { ...snowball, filter: { ...snowball.filter, min_seeds: 3 }, candidates_total: 13, candidates: snowball.candidates.slice(0, 4) } satisfies SnowballOutput,
 };
 
 const json = (value: unknown): string => JSON.stringify(value).replace(/</g, "\\u003c");

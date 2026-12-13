@@ -300,7 +300,7 @@ test("the words of a query are marked in a passage", () => {
 });
 
 test("every view has a page, a label and a folded summary", () => {
-  assert.equal(UI_FILES.length, 22);
+  assert.equal(UI_FILES.length, 23);
   for (const name of UI_FILES) {
     assert.ok(existsSync(new URL(`../ui/${name}.html`, import.meta.url)), `ui/${name}.html`);
     assert.ok(existsSync(new URL(`../ui/${name}.tsx`, import.meta.url)), `ui/${name}.tsx`);

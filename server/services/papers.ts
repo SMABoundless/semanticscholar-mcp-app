@@ -62,6 +62,18 @@ export interface S2Page<T> {
   offset?: number;
   next?: number;
   data?: T[] | null;
+  /** On a reference list: the paper whose references they are. Its disclaimer says when the publisher withholds them. */
+  citingPaperInfo?: { openAccessPdf?: { disclaimer?: string | null } | null } | null;
+}
+
+/**
+ * Whether a reference list came back empty because the paper's publisher does
+ * not let Semantic Scholar give it out. The reply then has no data and a
+ * notice that the references were "elided by the publisher".
+ */
+export function referencesWithheld(page: S2Page<unknown>): boolean {
+  const notice = page.citingPaperInfo?.openAccessPdf?.disclaimer ?? "";
+  return (page.data ?? []).length === 0 && /elided by the publisher[^.]*references/i.test(notice);
 }
 
 // ---------- Shaping ----------

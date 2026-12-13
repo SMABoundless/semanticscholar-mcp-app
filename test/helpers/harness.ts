@@ -14,6 +14,7 @@ import { clearCitationHeaders } from "../../server/tools/citations.js";
 import { referenceCheck } from "../../server/tools/references.js";
 import { clearVectors } from "../../server/tools/clusters.js";
 import { clearDatasetCache } from "../../server/tools/datasets.js";
+import { clearSnowball, snowballBudget } from "../../server/tools/snowball.js";
 
 export interface Call {
   method: string;
@@ -52,6 +53,7 @@ export async function startHarness(routes: Route[]): Promise<Harness> {
   const realFetch = globalThis.fetch;
   const realThrottle = { ...throttle };
   const realBudget = referenceCheck.budgetMs;
+  const realSnowball = snowballBudget.ms;
   // No waiting between requests or before a retry
   Object.assign(throttle, { spacingMs: 0, backoffMs: 0 });
   clearStore();
@@ -59,6 +61,7 @@ export async function startHarness(routes: Route[]): Promise<Harness> {
   clearCitationHeaders();
   clearVectors();
   clearDatasetCache();
+  clearSnowball();
 
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(typeof input === "string" || input instanceof URL ? input.toString() : input.url);
@@ -95,6 +98,7 @@ export async function startHarness(routes: Route[]): Promise<Harness> {
       globalThis.fetch = realFetch;
       Object.assign(throttle, realThrottle);
       referenceCheck.budgetMs = realBudget;
+      snowballBudget.ms = realSnowball;
     },
   };
 }

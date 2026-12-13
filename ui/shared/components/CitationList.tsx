@@ -9,8 +9,8 @@ import { MAX_SELECTED, toggleSelected } from "../utils/selection";
 
 export type Show = "all" | "background" | "methodology" | "result" | "influential" | "with_context";
 
-const INTENT_LABEL: Record<string, string> = { background: "Background", methodology: "Methodology", result: "Result" };
-const INTENT_MEANS: Record<string, string> = {
+export const INTENT_LABEL: Record<string, string> = { background: "Background", methodology: "Methodology", result: "Result" };
+export const INTENT_MEANS: Record<string, string> = {
   background: "Cited for context: earlier work, motivation or a definition",
   methodology: "Cited for a method, tool, dataset or approach that is used",
   result: "Cited to compare or extend findings",
@@ -103,7 +103,12 @@ export function CitationList({ data, ctx, onNavigate, busy, initialShow = "all",
 
       {data.fetched === 0 ? (
         <div class="empty-state">
-          <p>{page.offset > 0 ? "Nothing on this page." : citing ? "Semantic Scholar lists no citing papers." : "Semantic Scholar lists no references for this paper."}</p>
+          <p>
+            {page.offset > 0 ? "Nothing on this page."
+              : citing ? "Semantic Scholar lists no citing papers."
+              : data.withheld ? "The publisher of this paper withholds its reference list from Semantic Scholar, so it cannot be shown here. Look at the paper itself, or another index."
+              : "Semantic Scholar lists no references for this paper."}
+          </p>
         </div>
       ) : (
         <>
