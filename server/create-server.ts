@@ -8,6 +8,7 @@ import { registerSnippetTools } from "./tools/snippets.js";
 import { registerExportTools } from "./tools/export.js";
 import { registerReferenceTools } from "./tools/references.js";
 import { registerClusterTools } from "./tools/clusters.js";
+import { registerSnowballTools } from "./tools/snowball.js";
 import { registerDatasetTools } from "./tools/datasets.js";
 import { registerAllUiResources } from "./resources/ui-resources.js";
 
@@ -21,6 +22,7 @@ export function createServer(): McpServer {
   registerSnippetTools(server);
   registerReferenceTools(server);
   registerClusterTools(server);
+  registerSnowballTools(server);
   registerExportTools(server);
   registerDatasetTools(server);
   registerAllUiResources(server);

@@ -246,3 +246,34 @@ test("datasets: the releases, a dataset's files with sizes, and the changes sinc
   assert.equal(updates.steps[0].to_release, list.latest);
   assert.equal(updates.file_count, updates.steps[0].update_files.length + updates.steps[0].delete_files.length);
 });
+
+test("snowball_papers: the papers two seeds cite and are cited by, and a reference list a publisher withholds", async () => {
+  // Two papers on citation searching that cite each other's neighbourhood: Hirt et al. 2022 and Haddaway et al. 2022
+  const seeds = ["DOI:10.1002/jrsm.1635", "DOI:10.1002/jrsm.1563"];
+  const out = await call("snowball_papers", { seed_ids: seeds, limit: 20 });
+  assert.deepEqual(out.seeds.map((s: any) => s.state), ["read", "read"]);
+  assert.ok(out.seeds.every((s: any) => s.references_read > 10 && s.citations_read > 10), "both sides of both seeds were read");
+  assert.equal(out.waiting, 0);
+  assert.ok(out.candidates_total > 100, `${out.candidates_total} candidates`);
+  assert.equal(out.candidates.length, 20);
+  assert.equal(out.candidates[0].seeds, 2, "the best-connected paper is linked to both seeds");
+  assert.ok(out.by_seeds[0].seeds === 2 && out.by_seeds[0].papers >= 1);
+  const seedIds = new Set(out.seeds.map((s: any) => s.id));
+  assert.ok(out.candidates.every((c: any) => !seedIds.has(c.paper.id) && c.paper.title && c.links.length >= 1), "no seed among the candidates, and each is fetched in full");
+  assert.ok(out.candidates.every((c: any, i: number) => i === 0 || c.seeds <= out.candidates[i - 1].seeds), "the most connected first");
+  const links = out.candidates.flatMap((c: any) => c.links);
+  assert.ok(links.every((l: any) => (l.seed === 1 || l.seed === 2) && ["cited_by_seed", "cites_seed"].includes(l.kind)));
+
+  // Changing what is kept reads nothing again, so it is quick
+  const started = Date.now();
+  const forward = await call("snowball_papers", { seed_ids: seeds, direction: "forward", min_seeds: 2, limit: 5 });
+  assert.ok(forward.candidates.every((c: any) => c.cites_seeds === 2 && c.cited_by_seeds === 0));
+  assert.ok(Date.now() - started < 6000, "nothing but the candidates was asked for");
+
+  // Wohlin 2014, in ACM proceedings: its publisher withholds the reference list from Semantic Scholar
+  const acm = await call("snowball_papers", { seed_ids: ["DOI:10.1145/2601248.2601268"], direction: "backward" });
+  assert.equal(acm.seeds[0].references_withheld, true);
+  assert.equal(acm.candidates_total, 0);
+  const refs = await call("paper_references", { paper_id: "DOI:10.1145/2601248.2601268" });
+  assert.equal(refs.withheld, true);
+});

@@ -86,3 +86,23 @@ export const SIZE_PROBE_TIMEOUT_MS = 5000;
 export const SIZE_PROBE_BUDGET_MS = 8000;
 /** and this many files at most are asked about. */
 export const SIZE_PROBE_MAX_FILES = 240;
+
+// snowball_papers: the papers a set of seeds cite and are cited by
+export const SNOWBALL_MAX_SEEDS = 50;
+/** Citing papers read for each seed unless told otherwise (the newest), and the most that can be asked for */
+export const SNOWBALL_DEFAULT_CITATIONS = 1000;
+export const SNOWBALL_MAX_CITATIONS = 5000;
+/** Candidates given in full unless told otherwise, and at most: the same as one export holds */
+export const SNOWBALL_DEFAULT_CANDIDATES = 100;
+export const SNOWBALL_MAX_CANDIDATES = 500;
+/** What is asked about each link when snowballing: enough to rank by, and no more, so 1,000 links come in about a second */
+export const SNOWBALL_LINK_FIELDS = "paperId,year,citationCount,isInfluential,intents";
+// A seed costs two requests or more, about a second each. Hosts give up on a
+// tool that takes too long (often a minute), so no new seed is started after
+// this long; the rest wait for the next call, which finds the ones already
+// read in memory.
+export const SNOWBALL_BUDGET_MS = 35_000;
+/** A seed's links are kept this long, so carrying on, or asking again with a filter changed, reads nothing twice */
+export const SNOWBALL_HELD_MS = 60 * 60 * 1000;
+/** and this many links are kept at most (about 100 bytes each) */
+export const SNOWBALL_LINKS_HELD = 300_000;

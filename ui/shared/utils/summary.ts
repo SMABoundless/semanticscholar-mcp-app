@@ -6,7 +6,7 @@
 import { allFiles, sizeSummary } from "./datasets";
 import type {
   AuthorBatchOutput, AuthorOutput, AuthorPapersOutput, AuthorSearchOutput, AutocompleteOutput, BulkSearchOutput, CheckReferencesOutput, CitationsOutput,
-  ClusterPapersOutput, DatasetFilesOutput, DatasetListOutput, DatasetUpdatesOutput,
+  ClusterPapersOutput, DatasetFilesOutput, DatasetListOutput, DatasetUpdatesOutput, SnowballOutput,
   ExportOutput, OffsetPage, PaperAuthorsOutput, PaperBatchOutput, PaperDetailOutput, PaperSearchOutput, RecommendationsOutput,
   SnippetSearchOutput,
 } from "../../../server/output-types";
@@ -110,7 +110,7 @@ const SUMMARIES: Record<string, (data: unknown, args: Args) => ViewSummary> = {
       d.paper.reference_count != null ? count(d.paper.reference_count, "reference") : null,
       d.fetched > 0 && d.fetched < (d.paper.reference_count ?? 0) ? `${num(d.fetched)} fetched` : null,
     ]),
-    alerts: d.fetched === 0 && d.page.offset === 0 ? [{ tone: "warn", text: "No references listed" }] : [],
+    alerts: d.fetched === 0 && d.page.offset === 0 ? [{ tone: "warn", text: d.withheld ? "Withheld by the publisher" : "No references listed" }] : [],
   })),
   paper_authors: on<PaperAuthorsOutput>((d) =>
     pageSummary(d.paper.title ? `Authors of ${quote(shorten(d.paper.title, 60))}` : "Authors of a paper", { ...d.page, total: d.page.total ?? d.page.count }, "author")),
@@ -153,6 +153,25 @@ const SUMMARIES: Record<string, (data: unknown, args: Args) => ViewSummary> = {
         d.without_embedding.length > 0 && k > 1 ? `${num(d.without_embedding.length)} not placed` : null,
       ]),
       alerts: d.considered === 0 ? [NOTHING] : k <= 1 ? [{ tone: "warn", text: "Too few to group" }] : [],
+    };
+  }),
+  snowball_papers: on<SnowballOutput>((d) => {
+    const read = d.seeds.filter((s) => s.state === "read").length;
+    const top = d.by_seeds[0];
+    return {
+      title: `Snowballing from ${count(d.seeds.length, "seed")}`,
+      facts: present([
+        d.candidates_total > 0 ? count(d.candidates_total, "candidate") : null,
+        // The best-connected papers are the point of the exercise
+        top && top.seeds > 1 ? `${num(top.papers)} linked to ${top.seeds === d.seeds.length ? `all ${top.seeds}` : top.seeds} seeds` : null,
+      ]),
+      alerts: [
+        ...(d.seeds.length === 0 ? [{ tone: "warn", text: "No seeds" } as SummaryAlert] : []),
+        ...(d.waiting > 0 ? [{ tone: "warn", text: `${num(read)} of ${num(d.seeds.length)} seeds read` } as SummaryAlert] : []),
+        ...(d.seeds.some((s) => s.state === "failed") ? [{ tone: "bad", text: `${num(d.seeds.filter((s) => s.state === "failed").length)} not read` } as SummaryAlert] : []),
+        ...(d.seeds.length > 0 && d.waiting === 0 && d.candidates_total === 0 ? [NOTHING] : []),
+        ...missing(d.not_found),
+      ],
     };
   }),
   check_references: on<CheckReferencesOutput>((d) => {

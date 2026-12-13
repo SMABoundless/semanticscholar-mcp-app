@@ -152,6 +152,8 @@ export interface CitationsOutput {
   fetched: number;
   /** Among those fetched: how many carry each intent, are influential, and have any citing text */
   counts: { background: number; methodology: number; result: number; influential: number; with_context: number };
+  /** True when the references came back empty because the publisher withholds them from Semantic Scholar */
+  withheld?: boolean;
   citations: CitationOutput[];
 }
 
@@ -417,4 +419,73 @@ export interface DatasetUpdatesOutput {
   total_bytes: number | null;
   expires_at: string | null;
   fetched_at: string;
+}
+
+/** One link between a candidate paper and a seed. */
+export interface SnowballLink {
+  /** The seed's number in `seeds`, counted from 1 */
+  seed: number;
+  /** cited_by_seed: the paper is in the seed's reference list. cites_seed: the paper cites the seed. */
+  kind: "cited_by_seed" | "cites_seed";
+  /** Whether Semantic Scholar judges the cited paper to have strongly shaped the citing one */
+  influential: boolean;
+  /** What the citation is for: background, methodology, result. Empty when Semantic Scholar has not read the citing text. */
+  intents: string[];
+}
+
+/** A paper found by snowballing, with how it is linked to the seeds. */
+export interface SnowballCandidate {
+  paper: PaperOutput;
+  /** How many different seeds it is linked to */
+  seeds: number;
+  /** How many seeds cite it */
+  cited_by_seeds: number;
+  /** How many seeds it cites */
+  cites_seeds: number;
+  influential_links: number;
+  links: SnowballLink[];
+}
+
+export interface SnowballSeed {
+  number: number;
+  id: string;
+  title: string;
+  year: number | null;
+  url: string;
+  citation_count: number;
+  reference_count: number | null;
+  /** waiting: not reached before the call ran out of time. failed: Semantic Scholar would not give its links. */
+  state: "read" | "waiting" | "failed";
+  /** References read that point to a paper; null when references were not asked for or not read */
+  references_read: number | null;
+  /** References Semantic Scholar lists without a paper to point to */
+  references_unmatched: number;
+  /** True when the publisher does not let Semantic Scholar give out the reference list, so none could be read */
+  references_withheld: boolean;
+  /** Citing papers read; null when citations were not asked for or not read */
+  citations_read: number | null;
+  /** True when the seed has more citing papers than were read: the newest are the ones read */
+  citations_cut: boolean;
+  /** How many of the other seeds it cites or is cited by */
+  linked_seeds: number;
+  problem: string | null;
+}
+
+export interface SnowballOutput {
+  /** backward: the papers the seeds cite. forward: the papers that cite the seeds. */
+  direction: "both" | "backward" | "forward";
+  /** Where the seeds came from: named by ID, or the most recent list of papers */
+  seeds_from: "ids" | "last_results" | "none";
+  seeds: SnowballSeed[];
+  /** Seed IDs Semantic Scholar does not know */
+  not_found: string[];
+  /** Seeds not read yet; calling again with the same arguments carries on */
+  waiting: number;
+  citations_per_seed: number;
+  filter: { year: string | null; intent: string | null; influential_only: boolean; min_seeds: number };
+  /** Candidates that pass the filters, of which `candidates` holds the most connected */
+  candidates_total: number;
+  /** How many candidates are linked to each number of seeds, most seeds first; min_seeds is not applied here */
+  by_seeds: { seeds: number; papers: number }[];
+  candidates: SnowballCandidate[];
 }

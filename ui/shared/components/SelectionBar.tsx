@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import type { ExportOutput } from "../../../server/output-types";
 import type { ShellContext } from "./AppShell";
@@ -25,6 +26,8 @@ interface SelectionBarProps {
   /** What the select button says; "Select page" and "Unselect page" when not given */
   selectLabel?: string;
   unselectLabel?: string;
+  /** Buttons of the view's own that act on the ticked papers, placed after "Clear" */
+  extra?: ComponentChildren;
 }
 
 /**
@@ -32,7 +35,7 @@ interface SelectionBarProps {
  * untick the page, and buttons that export the ticked papers as a file.
  * The file is made by the export tool, then handed to the host to save.
  */
-export function SelectionBar({ pageIds: rawIds, selected, onChange, ctx, selectLabel, unselectLabel }: SelectionBarProps) {
+export function SelectionBar({ pageIds: rawIds, selected, onChange, ctx, selectLabel, unselectLabel, extra }: SelectionBarProps) {
   const [working, setWorking] = useState<Format | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
 
@@ -80,6 +83,7 @@ export function SelectionBar({ pageIds: rawIds, selected, onChange, ctx, selectL
             Clear
           </button>
         )}
+        {extra}
         <span class="selection-spacer" />
         {!none && <CopyButton text={ids.join("\n")} label="IDs" />}
         {ctx.callTool &&
