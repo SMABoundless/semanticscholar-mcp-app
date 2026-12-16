@@ -44,6 +44,24 @@ test("every tool has a view, and every view is served", async () => {
   });
 });
 
+test("the server introduces itself: every tool is named in its instructions", async () => {
+  await withServer([], async h => {
+    const instructions = h.client.getInstructions() ?? "";
+    const { tools } = await h.client.listTools();
+    for (const tool of tools) {
+      // A whole name, so that paper_search does not pass for paper_search_bulk
+      assert.match(instructions, new RegExp(`\\b${tool.name}\\b(?!_)`), `${tool.name} is in the instructions`);
+    }
+    assert.match(instructions, /first 1,000 results/);
+    assert.match(instructions, /paper_batch for up to 500 IDs/);
+    assert.match(instructions, /up to 50 references/);
+    assert.match(instructions, /up to 50 seed papers/);
+    assert.match(instructions, new RegExp(`up to ${EXPORT_MAX_PAPERS} papers by ID`));
+    // Short, because every conversation carries it
+    assert.ok(instructions.length < 2000, `${instructions.length} characters`);
+  });
+});
+
 test("paper_search sends its filters under Semantic Scholar's names", async () => {
   const route = get("/paper/search", {
     query: "citation intent", year: "2019-", publicationDateOrYear: "2019-03:2020", venue: "ACL,NAACL", fieldsOfStudy: "Computer Science",

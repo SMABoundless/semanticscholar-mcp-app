@@ -252,7 +252,7 @@ The preview pages check layout and colour only. Links, the clipboard, downloads 
 
 ### Layout
 
-- `server/tools/` holds the tools; `server/services/` the Semantic Scholar client, the record shaping, the paper store, and the RIS, BibTeX and CSV writers; `server/output-types.ts` the structured data each tool returns.
+- `server/instructions.ts` is the short guide every client reads on connecting; a new tool must be named in it, and a test fails if it is not. `server/tools/` holds the tools; `server/services/` the Semantic Scholar client, the record shaping, the paper store, and the RIS, BibTeX and CSV writers; `server/output-types.ts` the structured data each tool returns.
 - `ui/` holds one page per tool and `ui/shared/` the components and styles. Each view is built into a single self-contained HTML file with fonts inlined, because views run in a sandboxed frame with no network.
 - The look is a house style shared with sibling apps. An app sets only `--app-accent` and `--app-accent-soft` at the top of `ui/shared/styles/base.css`; this one uses ochre.
 
