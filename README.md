@@ -238,10 +238,11 @@ Nothing is written to disk. While it runs, the server holds in memory the last l
 ## Development
 
 ```bash
-npm test             # offline: unit tests, and end-to-end tests with Semantic Scholar replaced by canned replies
-npm run build        # type-checks the views against the server's output types, then builds everything
-npm run test:live    # every tool against the real API; needs the network and a key, makes about 90 requests
-npm run preview      # writes dist/preview/*.html: each view with made-up data, to open in a browser
+npm test                # offline: unit tests, and end-to-end tests with Semantic Scholar replaced by canned replies
+npm run typecheck:test  # type-checks the tests and scripts, which neither npm test nor the build does
+npm run build           # type-checks the views against the server's output types, then builds everything
+npm run test:live       # every tool against the real API; needs the network and a key, makes about 90 requests
+npm run preview         # writes dist/preview/*.html: each view with made-up data, to open in a browser
 ```
 
 `npm run preview -- --with cluster-papers=/path/to/result.json` adds a page that shows a view with the structured data saved from a real call.

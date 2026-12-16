@@ -2,7 +2,7 @@
 // put in, and what the view works out for itself.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type Link, type SeedLinks, bySeeds, linksInWords, parseYears, rankCandidates } from "../server/services/snowball.js";
+import { type Link, type LinkFilter, type SeedLinks, bySeeds, linksInWords, parseYears, rankCandidates } from "../server/services/snowball.js";
 import { referencesWithheld } from "../server/services/papers.js";
 import type { PaperOutput, SnowballCandidate, SnowballOutput, SnowballSeed } from "../server/output-types.js";
 import * as view from "../ui/shared/utils/snowball.js";
@@ -10,7 +10,7 @@ import { summarize } from "../ui/shared/utils/summary.js";
 import { categoryOf } from "../ui/shared/components/BrandBar.js";
 
 const link = (id: string, over: Partial<Link> = {}): Link => ({ id, year: 2020, citations: 10, influential: false, intents: [], ...over });
-const all = { yearFrom: null, yearTo: null, intent: null, influentialOnly: false };
+const all: LinkFilter = { yearFrom: null, yearTo: null, intent: null, influentialOnly: false };
 const sides = (backward: Link[] | null, forward: Link[] | null): SeedLinks => ({ backward, forward });
 
 test("a year or a range of years is read, and anything else is not", () => {
