@@ -712,7 +712,7 @@ test("cluster_papers takes the first of a long list of recent results and says h
 
 test("cluster_papers lists a very large group only as far as is readable", async () => {
   // Titles of about 300 characters: 150 of them in a line each run past what a reply should hold
-  const found = embedded(450).map(p => ({ ...p, title: `${p.title}: ${"a long subtitle that goes on ".repeat(10)}` }));
+  const found: Record<string, unknown>[] = embedded(450).map(p => ({ ...p, title: `${p.title}: ${"a long subtitle that goes on ".repeat(10)}` }));
   const ids = found.map(p => p.paperId as string);
   const routes: Route[] = [
     { name: "papers and embeddings", match: post("/paper/batch"), reply: (c: any) => (c.url.searchParams.get("fields").startsWith("paperId,embedding") ? vectorsOnly(c.body.ids, found) : c.body.ids.map((id: string) => found.find(p => p.paperId === id) ?? null)) },
