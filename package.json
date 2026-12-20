@@ -2,6 +2,15 @@
   "name": "semanticscholar-mcp-app",
   "version": "0.1.0",
   "description": "Semantic Scholar MCP App — search papers, read citation contexts, search inside full text, steer recommendations and export citations, with interactive views",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SMABoundless/semanticscholar-mcp-app.git"
+  },
+  "homepage": "https://github.com/SMABoundless/semanticscholar-mcp-app#readme",
+  "bugs": {
+    "url": "https://github.com/SMABoundless/semanticscholar-mcp-app/issues"
+  },
   "type": "module",
   "main": "dist/server/index.js",
   "bin": {
@@ -27,7 +36,6 @@
     "citations",
     "research"
   ],
-  "license": "MIT",
   "engines": {
     "node": ">=22"
   },
