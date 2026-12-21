@@ -1,5 +1,7 @@
 # Semantic Scholar MCP App
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25474347.svg)](https://doi.org/10.5281/zenodo.25474347)
+
 An MCP server for [Semantic Scholar](https://www.semanticscholar.org/), the Allen Institute for AI's index of more than 200 million scholarly papers, with interactive views for hosts that support [MCP Apps](https://modelcontextprotocol.io).
 
 Ask your assistant to search for papers, read one, see who cites it and what for, search inside the text of papers, get recommendations from papers you like and dislike, look up authors, or export results to Zotero or LaTeX. In hosts that render MCP Apps, such as Claude Desktop and claude.ai, each answer also appears as a view with result cards, filters, paging and export buttons. In hosts that don't, such as Claude Code, the same tools work as ordinary text tools.
@@ -271,6 +273,10 @@ The preview pages check layout and colour only. Links, the clipboard, downloads 
 - A citation or reference list can be read only as far as 10,000: `offset + limit` must stay below that.
 - The Datasets API answers "latest" in place of a release date, but its reply for a dataset's files does not say which release that was, so the server turns "latest" into a date first. A date that is not a release is refused; the server answers with the releases on either side. Download links cannot be asked for their size with HEAD (they are signed for GET only), so the first byte is asked for.
 - The citing passages of one citation are often the same passage at growing lengths; the longest is kept.
+
+## Citing
+
+To cite the app, use the DOI [10.5281/zenodo.25474347](https://doi.org/10.5281/zenodo.25474347), which always resolves to the latest release; each release on [Zenodo](https://doi.org/10.5281/zenodo.25474347) also has a DOI of its own. GitHub's "Cite this repository" button gives the same record from [CITATION.cff](CITATION.cff).
 
 ## License
 
