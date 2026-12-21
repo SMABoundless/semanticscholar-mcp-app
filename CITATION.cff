@@ -1,0 +1,32 @@
+# Describes the Semantic Scholar MCP App for GitHub's "Cite this repository" and for
+# Zenodo. Keep `version` in step with package.json, and add `doi:` once
+# Zenodo has minted one.
+cff-version: 1.2.0
+message: "If this app helped your research, please cite it as below."
+type: software
+title: Semantic Scholar MCP App
+version: "0.8.0"
+authors:
+  - family-names: Adams
+    given-names: Steven M.
+    affiliation: Northwestern University Libraries
+    orcid: "https://orcid.org/0000-0001-6443-7699"
+repository-code: "https://github.com/SMABoundless/semanticscholar-mcp-app"
+license: MIT
+abstract: >-
+  An MCP server for Semantic Scholar, the Allen Institute for AI's index of
+  scholarly papers, with interactive views for hosts that support MCP Apps. It
+  searches papers, reads one with its summary, shows who cites it and why,
+  searches passages inside papers, recommends papers from positive and
+  negative examples, profiles authors, snowballs through citations, and
+  exports results as RIS or BibTeX.
+keywords:
+  - Semantic Scholar
+  - literature search
+  - citation analysis
+  - recommendations
+  - snowballing
+  - scholarly metadata
+  - libraries
+  - Model Context Protocol
+  - MCP Apps

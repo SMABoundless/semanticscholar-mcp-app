@@ -1,6 +1,6 @@
 {
   "name": "semanticscholar-mcp-app",
-  "version": "0.1.0",
+  "version": "0.8.0",
   "description": "Semantic Scholar MCP App — search papers, read citation contexts, search inside full text, steer recommendations and export citations, with interactive views",
   "license": "MIT",
   "repository": {
