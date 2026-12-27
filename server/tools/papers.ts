@@ -10,7 +10,7 @@ import {
   type S2Page, type S2Paper, LONG_LIST_NOTE, MORE_BY_ID, MORE_BY_OFFSET, boundedList, filterNotes, filtersLine, forList, num, offsetPage, pageLine, paperBrief, paperDetailText, paperEntry,
   s2PaperUrl, toPaper, toPaperDetail,
 } from "../services/papers.js";
-import { READ_ONLY_ANNOTATIONS, toolError, toolResult } from "../services/result.js";
+import { READ_ONLY_ANNOTATIONS, listError, listFailure, toolError, toolResult } from "../services/result.js";
 import { S2Error, idPath, normalizePaperId, s2Request } from "../services/s2-client.js";
 import { fetchPapers, remember } from "../services/store.js";
 
@@ -107,7 +107,7 @@ Returns: a numbered list with title, authors, venue, year, citation count (and h
       const head = `## Paper search: "${query}"\n${filtersLine(output.filters)}${pageLine(page, "papers")}`;
       return toolResult(papers.length > 0 ? `${head}\n\n${boundedList(papers, { first: page.offset + 1, full: paperEntry, brief: paperBrief, more: MORE_BY_OFFSET })}` : head, output);
     } catch (error) {
-      return toolError(error);
+      return listError(error);
     }
   });
 
@@ -169,7 +169,7 @@ Returns: the number of matching papers and a numbered list. There is no relevanc
       }
       return toolResult(lines.join("\n"), output);
     } catch (error) {
-      return toolError(error);
+      return listError(error);
     }
   });
 
@@ -191,16 +191,16 @@ Returns: the best match in full (as paper_get gives it), with a match score, or 
         base: GRAPH_API, path: "/paper/search/match", params: { query, fields: PAPER_DETAIL_FIELDS, ...filterParams(filters) },
       });
       const match = data.data?.[0];
-      if (!match?.paperId) return { isError: true, content: [{ type: "text" as const, text: `No paper matched the title "${query}". Try paper_search with its key words.` }] };
+      if (!match?.paperId) return listFailure(`No paper matched the title "${query}". Try paper_search with its key words.`);
       const detail = toPaperDetail(match, query);
       remember([detail]);
       return toolResult(paperDetailText(detail), detail);
     } catch (error) {
       // Semantic Scholar answers "not found" when no title is close enough
       if (error instanceof S2Error && error.status === 404) {
-        return { isError: true, content: [{ type: "text" as const, text: `No paper matched the title "${query}". Try paper_search with its key words.` }] };
+        return listFailure(`No paper matched the title "${query}". Try paper_search with its key words.`);
       }
-      return toolError(error);
+      return listError(error);
     }
   });
 
@@ -252,7 +252,7 @@ Returns: title, authors with their author IDs, venue, dates, publication types, 
       remember([detail]);
       return toolResult(paperDetailText(detail), detail);
     } catch (error) {
-      return toolError(error, `paper with the ID ${id}`);
+      return listError(error, `paper with the ID ${id}`);
     }
   });
 
@@ -280,7 +280,7 @@ Returns: a numbered list in the same form as paper_search, in the order asked, a
       if (papers.length > 0) lines.push("", boundedList(papers, { full: paperEntry, brief: paperBrief, more: MORE_BY_ID }));
       return toolResult(lines.join("\n"), output);
     } catch (error) {
-      return toolError(error);
+      return listError(error);
     }
   });
 }

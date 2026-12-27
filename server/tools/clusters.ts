@@ -8,7 +8,7 @@ import {
 import type { ClusterPapersOutput, GroupedPaper, PaperGroup, PaperOutput } from "../output-types.js";
 import { MAX_GROUPS, MIN_TO_GROUP, centres, cosine, groupTerms, groupVectors, layOut, unit } from "../services/clusters.js";
 import { BRIEF_ENTRIES_CHARS, FULL_ENTRIES_CHARS, type S2Edge, type S2Page, type S2Paper, authorsLine, forList, num, toPaper } from "../services/papers.js";
-import { READ_ONLY_ANNOTATIONS, toolError, toolResult } from "../services/result.js";
+import { READ_ONLY_ANNOTATIONS, listError, toolError, toolResult } from "../services/result.js";
 import { S2Error, idPath, noneValid, normalizePaperId, s2Request } from "../services/s2-client.js";
 import { lastPapers, papersById, remember, seenPaper } from "../services/store.js";
 import { headerOf } from "./citations.js";
@@ -327,7 +327,8 @@ Returns: the groups, largest first. For each: its size, the words that set its t
       if (k > 1) lines.push("The title words are a hint, not a name: say what each group is about from its typical papers.");
       return toolResult(body ? `${lines.join("\n")}\n\n${body}` : lines.join("\n"), output);
     } catch (error) {
-      return toolError(error);
+      // Grouping the most recent list leaves it in place, so the call can be made again
+      return (query || paper_ids || citations_of || references_of ? listError : toolError)(error);
     }
   });
 }

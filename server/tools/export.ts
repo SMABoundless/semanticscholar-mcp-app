@@ -19,11 +19,13 @@ export function registerExportTools(server: McpServer): void {
 
 Args:
   - format (string): ris (default), bibtex or csv
-  - paper_ids (string[], optional): papers to export (up to ${EXPORT_MAX_PAPERS}), in any form paper_get accepts. Leave out to export the most recent results: the last search, citation list, recommendations, author's papers or batch. After paper_search_bulk that is the whole batch, up to 1,000 papers.
+  - paper_ids (string[], optional): papers to export (up to ${EXPORT_MAX_PAPERS}), in any form paper_get accepts. Leave out to export the most recent results: the last search, citation list, recommendations, author's papers or batch. After paper_search_bulk that is the whole batch, up to 1,000 papers. A call that failed leaves no list: after a failed search there is nothing to export until one succeeds.
   - include_abstracts (boolean): include abstracts (default true)
   - include_file (boolean, optional): put the file's text in the reply. Defaults to true for up to ${INLINE_FILE_MAX_RECORDS} records and false above that, where the view's Download button is the way to save it.
 
-Returns: the file, with a count of records and of repeats removed. Each record carries authors, venue, year, volume and pages where known, DOI, arXiv ID and PMID, the abstract and a link; CSV adds citation counts, the TLDR summary and a full-text link.`,
+Returns: the file, with a count of records and of repeats removed. Each record carries authors, venue, year, volume and pages where known, DOI, arXiv ID and PMID, the abstract and a link; CSV adds citation counts, the TLDR summary and a full-text link.
+
+Limits to tell the user about: author names are turned into "Surname, Given" by rule, and a group's name ("The RESPOND Study Group") is kept whole. The rule is wrong for some names, such as a family name of two words.`,
     inputSchema: z.object({
       format: z.enum(EXPORT_FORMATS).default("ris").describe("ris, bibtex or csv"),
       paper_ids: z.array(PaperIdSchema).min(1).max(EXPORT_MAX_PAPERS).optional().describe(`Papers to export (up to ${EXPORT_MAX_PAPERS}). Leave out to export the most recent results.`),

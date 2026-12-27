@@ -7,7 +7,7 @@ import {
   type S2Author, type S2Page, type S2Paper, LONG_LIST_NOTE, MORE_BY_OFFSET, authorBrief, authorDetailText, authorEntry, boundedList, forList, num, offsetPage, pageLine, paperBrief, paperEntry,
   toAuthor, toPaper,
 } from "../services/papers.js";
-import { READ_ONLY_ANNOTATIONS, toolError, toolResult } from "../services/result.js";
+import { READ_ONLY_ANNOTATIONS, listError, toolError, toolResult } from "../services/result.js";
 import { idPath, noneValid, normalizePaperId, s2Request } from "../services/s2-client.js";
 import { remember, seenPaper } from "../services/store.js";
 import { PaperIdSchema } from "./papers.js";
@@ -155,7 +155,7 @@ Returns: a numbered list in the same form as paper_search. Semantic Scholar retu
       const head = `## Papers by ${known.name} (author ${id})\n${publication_date ? `Published ${publication_date}. ` : ""}${pageLine(page, "papers")}`;
       return toolResult(papers.length > 0 ? `${head}\n\n${boundedList(papers, { first: page.offset + 1, full: paperEntry, brief: paperBrief, more: MORE_BY_OFFSET })}` : head, output);
     } catch (error) {
-      return toolError(error, `author with the ID ${id}`);
+      return listError(error, `author with the ID ${id}`);
     }
   });
 

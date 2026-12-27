@@ -1278,3 +1278,54 @@ test("a long list of candidates stays readable in the text and whole in the view
     assert.match(text, /pass a smaller limit or a higher min_seeds/);
   });
 });
+
+test("a failed call leaves nothing to export, and one that reads the most recent list leaves it there", async () => {
+  const refused = { error: "Unrecognized or unsupported fields: [x]" };
+  const routes: Route[] = [
+    { name: "search", match: get("/paper/search", { query: "first" }), reply: { total: 2, offset: 0, data: [paper(301), paper(302)] } },
+    { name: "empty search", match: get("/paper/search", { query: "nothing" }), reply: { total: 0, offset: 0, data: [] } },
+    { name: "refused search", match: get("/paper/search", { query: "second" }), reply: refused, status: 400 },
+    { name: "no match", match: get("/paper/search/match"), reply: { error: "Title match not found" }, status: 404 },
+    { name: "unknown paper", match: get(`/paper/${sha(399)}`), reply: { error: "Paper not found" }, status: 404 },
+    { name: "refused author", match: get("/author/9"), reply: refused, status: 400 },
+    linksOf(301, "references", [cited(310)]), linksOf(301, "citations", []),
+    linksOf(302, "references", [cited(310)]), linksOf(302, "citations", []),
+    { name: "refused batch", match: post("/paper/batch"), reply: refused, status: 400 },
+  ];
+  await withServer(routes, async h => {
+    const search = () => call(h, "paper_search", { query: "first" });
+    const held = async () => (await call(h, "export_papers", { format: "ris" })).data.records;
+
+    await search();
+    assert.equal(await held(), 2);
+    await call(h, "paper_search", { query: "nothing" });
+    assert.equal(await held(), 2, "a search that finds nothing leaves the earlier list");
+    const tooFar = await call(h, "paper_search", { query: "first", offset: 950, limit: 100 });
+    assert.equal(tooFar.result.isError, true);
+    assert.equal(await held(), 2, "and so does a request refused before anything is asked");
+
+    const failing: [string, Record<string, unknown>][] = [
+      ["paper_search", { query: "second" }],
+      ["paper_match", { query: "No such title" }],
+      ["paper_get", { paper_id: sha(399) }],
+      ["author_papers", { author_id: "9" }],
+      ["snowball_papers", { seed_ids: [sha(301), sha(302)] }],
+      ["cluster_papers", { paper_ids: [sha(301), sha(302)] }],
+    ];
+    for (const [tool, args] of failing) {
+      await search();
+      const failed = await call(h, tool, args);
+      assert.equal(failed.result.isError, true, `${tool} fails: ${failed.text}`);
+      const after = await call(h, "export_papers", { format: "ris" });
+      assert.equal(after.data.records, 0, `after ${tool} failed, the earlier search is not there to export`);
+      assert.match(after.text, /Nothing to export/);
+    }
+
+    for (const tool of ["snowball_papers", "cluster_papers"]) {
+      await search();
+      const failed = await call(h, tool, {});
+      assert.equal(failed.result.isError, true, `${tool} fails: ${failed.text}`);
+      assert.equal(await held(), 2, `${tool} read the most recent list, and leaves it for another try`);
+    }
+  });
+});

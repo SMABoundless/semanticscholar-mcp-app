@@ -1,4 +1,5 @@
 import { errorMessage } from "./s2-client.js";
+import { forgetList } from "./store.js";
 
 interface TextContent {
   type: "text";
@@ -20,6 +21,23 @@ export function toolResult<T extends object>(
 /** `what` names the thing asked for, for a "not found" message: e.g. "paper DOI:10.1/x". */
 export function toolError(error: unknown, what?: string): { isError: true; content: TextContent[] } {
   return { isError: true, content: [{ type: "text", text: errorMessage(error, what) }] };
+}
+
+/**
+ * As toolError, for a tool whose papers become the most recent list. That
+ * list is forgotten, so an export after the failure cannot pass off an
+ * earlier search's papers as this one's. A request refused before anything
+ * is asked of Semantic Scholar leaves the list as it was.
+ */
+export function listError(error: unknown, what?: string): { isError: true; content: TextContent[] } {
+  forgetList();
+  return toolError(error, what);
+}
+
+/** The same, for a failure in the tool's own words. */
+export function listFailure(text: string): { isError: true; content: TextContent[] } {
+  forgetList();
+  return { isError: true, content: [{ type: "text", text }] };
 }
 
 /** Every tool only reads from Semantic Scholar. */

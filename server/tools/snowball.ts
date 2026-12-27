@@ -7,7 +7,7 @@ import {
 } from "../constants.js";
 import type { PaperOutput, SnowballCandidate, SnowballOutput, SnowballSeed } from "../output-types.js";
 import { type S2Edge, type S2Page, LONG_LIST_NOTE, boundedList, forList, num, paperBrief, paperEntry, referencesWithheld } from "../services/papers.js";
-import { READ_ONLY_ANNOTATIONS, toolError, toolResult } from "../services/result.js";
+import { READ_ONLY_ANNOTATIONS, listError, toolError, toolResult } from "../services/result.js";
 import { S2Error, errorMessage, s2Request } from "../services/s2-client.js";
 import { type Link, type SeedLinks, bySeeds, linksInWords, parseYears, rankCandidates } from "../services/snowball.js";
 import { lastPapers, papersById, remember } from "../services/store.js";
@@ -153,13 +153,14 @@ Limits: one step only (the seeds' own references and citing papers, not theirs i
     annotations: READ_ONLY_ANNOTATIONS,
     _meta: { ui: { resourceUri: "ui://semanticscholar/snowball-papers.html" } },
   }, async ({ seed_ids, direction, citations_per_seed, min_seeds, year, intent, influential_only, limit }) => {
+    // Seeds taken from the most recent list: a failure must leave that list, so the call can be made again
+    const named = seed_ids && seed_ids.length > 0;
     try {
       const years = year ? parseYears(year) : { from: null, to: null };
       if (!years) {
         return { isError: true, content: [{ type: "text" as const, text: `The year "${year}" is not one this tool reads. Give one year or a range: "2019", "2016-2020", "2010-" or "-2015".` }] };
       }
       const started = Date.now();
-      const named = seed_ids && seed_ids.length > 0;
       const gathered: { papers: PaperOutput[]; notFound: string[] } = named ? await papersById(seed_ids) : { papers: lastPapers().slice(0, SNOWBALL_MAX_SEEDS), notFound: [] };
       const seedPapers = gathered.papers.slice(0, SNOWBALL_MAX_SEEDS);
       const filter = { year: year || null, intent: intent ?? null, influential_only, min_seeds };
@@ -270,7 +271,7 @@ Limits: one step only (the seeds' own references and citing papers, not theirs i
       }
       return toolResult(lines.join("\n"), output);
     } catch (error) {
-      return toolError(error);
+      return (named ? listError : toolError)(error);
     }
   });
 }

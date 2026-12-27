@@ -6,6 +6,7 @@ import { S2Error, errorMessage, idPath, normalizePaperId, retryWait, throttle } 
 import { BRIEF_ENTRIES_CHARS, FULL_ENTRIES_CHARS, LIST_ABSTRACT_CHARS, boundedList, dropContained, filterNotes, forList, kindOf, offsetPage, pageLine, paperBrief, paperEntry, toAuthor, toCitation, toPaper, toPaperDetail } from "../server/services/papers.js";
 import { bibtexKey, csvCell, dedupePapers, exportFile, pageRange, surnameFirst, texEscape, toBibtex, toCsv, toRis } from "../server/services/export.js";
 import { readFullTextConfig } from "../server/services/full-text.js";
+import { decodeEntities, plainText, stripMarkup } from "../server/services/text.js";
 import { groupSnippets } from "../server/tools/snippets.js";
 import { normalizeAuthorId } from "../server/tools/authors.js";
 import { UI_FILES } from "../server/resources/ui-resources.js";
@@ -330,4 +331,36 @@ test("folded labels say what was asked and what came back", () => {
   assert.deepEqual(summarize("export_papers", { format: "ris", records: 12, duplicates_removed: 1, not_found: [] }).facts, ["12 records", "1 repeats removed"]);
   assert.deepEqual(summarize("unknown_tool", {}), { title: "Result", facts: [], alerts: [] });
   assert.deepEqual(summarize("paper_get", null), { title: "Result", facts: [], alerts: [] }, "data in the wrong shape does not throw");
+});
+
+test("a group among the authors is one author, whole, in RIS and BibTeX", () => {
+  const names = ["Paul Groth", "Oda T", "The RESPOND Study Group", "Smith and Jones Consortium", "Martin Luther King Jr.", "et al."];
+  const p = toPaper(paper(7, { authors: names.map(name => ({ authorId: null, name })) }));
+  assert.deepEqual(toRis([p]).split("\r\n").filter(l => l.startsWith("AU  - ")), [
+    "AU  - Groth, Paul", "AU  - Oda, T", "AU  - The RESPOND Study Group", "AU  - Smith and Jones Consortium", "AU  - King, Martin Luther, Jr.",
+  ]);
+  // In braces, BibTeX neither turns the group's name round nor splits it at "and"
+  const bib = toBibtex([p]);
+  assert.ok(bib.includes("  author = {Groth, Paul and Oda, T and {The RESPOND Study Group} and {Smith and Jones Consortium} and King, Jr., Martin Luther and others},"), bib);
+  assert.equal(bibtexKey({ ...p, authors: [{ id: null, name: "Miriam Di Nunzio" }] }), `dinunzio2022-${sha(7).slice(0, 8)}`);
+  assert.equal(bibtexKey({ ...p, authors: [{ id: null, name: "on behalf of the Happy and Healthy Children Steering Group" }] }), `onbehalfofthehappyandhea2022-${sha(7).slice(0, 8)}`);
+});
+
+test("entities and a publisher's markup are taken out of what Semantic Scholar sends", () => {
+  assert.equal(decodeEntities("Food, Culture &amp; Society &#8211; &#x41; &unknown;"), "Food, Culture & Society – A &unknown;");
+  assert.equal(plainText("  Group &amp;\n Organization   Management "), "Group & Organization Management");
+  assert.equal(plainText("We present <italic>VerifyML</italic>, a <b>secure</b> framework.<jats:p>Second.</jats:p>"), "We present VerifyML, a secure framework. Second.");
+  // A formula given as TeX and as MathML is read once
+  assert.equal(
+    plainText('up to <inline-formula><tex-math notation="LaTeX">$1.7\\times$</tex-math><alternatives><mml:math><mml:mrow><mml:mn>1</mml:mn><mml:mo>.</mml:mo><mml:mn>7</mml:mn><mml:mo>×</mml:mo></mml:mrow></mml:math><inline-graphic xlink:href="x.gif"/></alternatives></inline-formula> faster'),
+    "up to 1.7× faster",
+  );
+  // What only looks like markup is text
+  for (const text of ["if a<b>c then d", "for all i<n and j>m", "x < y and y > z", "a <i and j> b", "p<0.05"]) assert.equal(stripMarkup(text), text);
+  assert.equal(plainText("AT&T &lt; IBM"), "AT&T < IBM");
+
+  const p = toPaper(paper(8, { venue: "Food &amp; Function", abstract: "On <italic>E. coli</italic>\n growth." }));
+  assert.deepEqual([p.venue, p.abstract], ["Food & Function", "On E. coli growth."]);
+  assert.ok(toRis([p]).includes("T2  - Food & Function"));
+  assert.ok(toBibtex([p]).includes("journal = {Food \\& Function}"));
 });
