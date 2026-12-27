@@ -4,7 +4,7 @@ import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { GRAPH_API, MAX_RECOMMENDATIONS, MAX_SEEDS, PAPER_BULK_FIELDS, RECOMMENDATIONS_API, RECOMMENDATION_POOLS } from "../constants.js";
 import type { PaperOutput, RecommendationsOutput, SeedPaper } from "../output-types.js";
 import { type S2Paper, LONG_LIST_NOTE, MORE_BY_ID, boundedList, forList, num, paperBrief, paperEntry, toPaper } from "../services/papers.js";
-import { READ_ONLY_ANNOTATIONS, toolError, toolResult } from "../services/result.js";
+import { READ_ONLY_ANNOTATIONS, listError, toolResult } from "../services/result.js";
 import { idPath, normalizePaperId, s2Request } from "../services/s2-client.js";
 import { remember, seenPaper } from "../services/store.js";
 import { PaperIdSchema } from "./papers.js";
@@ -75,7 +75,7 @@ Returns: a numbered list in the same form as paper_search, most similar first. T
       const head = `## Papers similar to ${seed.title ? `“${seed.title}”` : `\`${id}\``}\nPool: ${from === "recent" ? "recent papers" : "all computer science papers"}. ${num(papers.length)} recommendations.`;
       return toolResult(papers.length > 0 ? `${head}\n\n${listText(papers)}` : `${head}\nNothing similar in this pool. Try from="${from === "recent" ? "all-cs" : "recent"}", or recommendations_from_lists with several papers.`, output);
     } catch (error) {
-      return toolError(error, `paper with the ID ${id}`);
+      return listError(error, `paper with the ID ${id}`);
     }
   });
 
@@ -117,7 +117,7 @@ Returns: the two lists by title, then a numbered list of recommendations in the 
       if (papers.length > 0) lines.push("", listText(papers));
       return toolResult(lines.join("\n"), output);
     } catch (error) {
-      return toolError(error, "paper for one of those IDs");
+      return listError(error, "paper for one of those IDs");
     }
   });
 }

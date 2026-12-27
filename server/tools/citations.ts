@@ -4,7 +4,7 @@ import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { EDGE_FIELDS, GRAPH_API, INTENTS, MAX_BULK_LIMIT } from "../constants.js";
 import type { CitationOutput, CitationsOutput } from "../output-types.js";
 import { type S2Edge, type S2Page, type S2Paper, LONG_LIST_NOTE, boundedList, forList, num, offsetPage, paperBrief, paperEntry, referencesWithheld, toCitation, toPaper } from "../services/papers.js";
-import { READ_ONLY_ANNOTATIONS, toolError, toolResult } from "../services/result.js";
+import { READ_ONLY_ANNOTATIONS, listError, toolResult } from "../services/result.js";
 import { idPath, normalizePaperId, s2Request } from "../services/s2-client.js";
 import { remember, seenPaper } from "../services/store.js";
 import { PaperIdSchema } from "./papers.js";
@@ -143,7 +143,7 @@ Returns: the paper's citation and influential-citation counts; how many of the f
     try {
       return await run("citations", paper_id, limit, offset, intent, influential_only, publication_date);
     } catch (error) {
-      return toolError(error, `paper with the ID ${normalizePaperId(paper_id)}`);
+      return listError(error, `paper with the ID ${normalizePaperId(paper_id)}`);
     }
   });
 
@@ -161,7 +161,7 @@ Returns: each referenced paper with its intents and up to three citing passages.
     try {
       return await run("references", paper_id, limit, offset, intent, influential_only, publication_date);
     } catch (error) {
-      return toolError(error, `paper with the ID ${normalizePaperId(paper_id)}`);
+      return listError(error, `paper with the ID ${normalizePaperId(paper_id)}`);
     }
   });
 }

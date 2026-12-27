@@ -4,6 +4,7 @@ import type {
   AuthorOutput, CitationContext, CitationOutput, FilterNote, OffsetPage, PaperDetailOutput, PaperOutput,
 } from "../output-types.js";
 import { fullTextLink } from "./full-text.js";
+import { plainText } from "./text.js";
 
 // ---------- Records as the API gives them ----------
 
@@ -78,10 +79,7 @@ export function referencesWithheld(page: S2Page<unknown>): boolean {
 
 // ---------- Shaping ----------
 
-const clean = (value: string | null | undefined): string | null => {
-  const text = (value ?? "").replace(/\s+/g, " ").trim();
-  return text || null;
-};
+const clean = (value: string | null | undefined): string | null => plainText(value) || null;
 
 const idText = (value: string | number | null | undefined): string | null => (value == null || value === "" ? null : String(value));
 

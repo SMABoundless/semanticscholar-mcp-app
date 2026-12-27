@@ -30,7 +30,7 @@ function keep(papers: PaperOutput[]): void {
   }
 }
 
-/** Records a list of papers as the most recent one. An empty list leaves the earlier one in place. */
+/** Records a list of papers as the most recent one. An empty list leaves the earlier one in place; a failed call does not (forgetList). */
 export function remember(papers: PaperOutput[]): void {
   const known = papers.filter(p => p.id);
   if (known.length > 0) lastResults = known;
@@ -39,6 +39,16 @@ export function remember(papers: PaperOutput[]): void {
 
 export function lastPapers(): PaperOutput[] {
   return lastResults;
+}
+
+/**
+ * Forgets the most recent list, after a call that should have replaced it
+ * failed. "Export those results" then has nothing to export, and cannot hand
+ * over an earlier search's papers as this one's. Papers already shown stay
+ * known by ID.
+ */
+export function forgetList(): void {
+  lastResults = [];
 }
 
 /** A paper already shown, by its Semantic Scholar ID. */

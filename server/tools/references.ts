@@ -8,7 +8,7 @@ import {
   type ParsedReference, type ReferenceIdKind, bestCandidate, firstSurname, judgeIdentifiedPaper, judgeSearchCandidate,
   parseReference, titleCandidates, titleSaysRetracted, words,
 } from "../services/references.js";
-import { READ_ONLY_ANNOTATIONS, toolError, toolResult } from "../services/result.js";
+import { READ_ONLY_ANNOTATIONS, listError, toolResult } from "../services/result.js";
 import { S2Error, errorMessage, s2Request } from "../services/s2-client.js";
 import { fetchPapers, remember } from "../services/store.js";
 
@@ -231,7 +231,7 @@ References with identifiers are all looked up in one request. Each citation with
       lines.push("", checkedResults.map(referenceText).join("\n\n"));
       return toolResult(lines.join("\n"), output);
     } catch (error) {
-      return toolError(error);
+      return listError(error);
     }
   });
 }

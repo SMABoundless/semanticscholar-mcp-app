@@ -2,36 +2,14 @@
 // tools, BibTeX for LaTeX, CSV for a spreadsheet.
 import type { PaperOutput } from "../output-types.js";
 import { type FullTextConfig, fullTextConfig, fullTextUrl } from "./full-text.js";
+import { bibtexName, isEtAl, splitName, surnameFirst } from "./names.js";
 import { kindOf } from "./papers.js";
+
+export { surnameFirst };
 
 export type ExportFormat = "ris" | "bibtex" | "csv";
 
 const CRLF = "\r\n";
-
-const PARTICLES = new Set(["van", "von", "de", "del", "della", "der", "den", "di", "da", "dos", "du", "la", "le", "ten", "ter", "bin", "ibn", "al", "el"]);
-const SUFFIX = /^(jr\.?|sr\.?|ii|iii|iv)$/i;
-
-/**
- * "Arman Cohan" -> "Cohan, Arman", the form RIS and BibTeX expect.
- *
- * Semantic Scholar gives one display string per author, so the surname is a
- * judgement: the last word, plus any lower-case particles before it. A name
- * already containing a comma is left alone, and so is a single word. This
- * will be wrong for some names, such as those written family name first.
- */
-export function surnameFirst(name: string): string {
-  const clean = name.replace(/\s+/g, " ").trim();
-  if (clean.includes(",")) return clean;
-  const parts = clean.split(" ");
-  let suffix = "";
-  if (parts.length > 2 && SUFFIX.test(parts[parts.length - 1])) suffix = parts.pop()!;
-  if (parts.length < 2) return clean;
-  let start = parts.length - 1;
-  while (start > 1 && PARTICLES.has(parts[start - 1].toLowerCase()) && parts[start - 1] === parts[start - 1].toLowerCase()) start--;
-  const surname = parts.slice(start).join(" ");
-  const given = parts.slice(0, start).join(" ");
-  return `${surname}, ${given}${suffix ? `, ${suffix}` : ""}`;
-}
 
 const oneLine = (text: string): string => text.replace(/[\r\n]+/g, " ").replace(/\s+/g, " ").trim();
 
@@ -49,7 +27,7 @@ const risLine = (tag: string, value: string): string => `${tag}  - ${oneLine(val
 
 function risRecord(p: PaperOutput, abstracts: boolean): string {
   const lines = [risLine("TY", RIS_TYPES[kindOf(p)]), risLine("TI", p.title)];
-  for (const author of p.authors) lines.push(risLine("AU", surnameFirst(author.name)));
+  for (const author of p.authors) if (!isEtAl(author.name)) lines.push(risLine("AU", surnameFirst(author.name)));
   if (p.venue) lines.push(risLine("T2", p.venue));
   if (p.year != null) lines.push(risLine("PY", String(p.year)));
   if (p.publication_date) lines.push(risLine("DA", p.publication_date.replace(/-/g, "/")));
@@ -89,14 +67,17 @@ export function texEscape(text: string): string {
 
 const BIBTEX_TYPES = { article: "article", conference: "inproceedings", book: "book", "book-chapter": "incollection", preprint: "unpublished", other: "misc" } as const;
 
+/** The most letters of a name a citation key carries; a group's name can run to a line. */
+const KEY_NAME_LETTERS = 24;
+
 /**
  * Citation key: first author's surname, year and the start of the Semantic
  * Scholar ID. The ID is there because surname and year collide in any sizeable
  * set, and BibTeX silently drops a reference whose key is a duplicate.
  */
 export function bibtexKey(p: PaperOutput): string {
-  const surname = surnameFirst(p.authors[0]?.name ?? "").split(",")[0]
-    .normalize("NFKD").replace(/[^A-Za-z]/g, "").toLowerCase() || "anon";
+  const surname = splitName(p.authors[0]?.name ?? "").family
+    .normalize("NFKD").replace(/[^A-Za-z]/g, "").toLowerCase().slice(0, KEY_NAME_LETTERS) || "anon";
   return `${surname}${p.year ?? "nd"}-${p.id.slice(0, 8)}`;
 }
 
@@ -105,7 +86,7 @@ function bibtexEntry(p: PaperOutput, abstracts: boolean): string {
   const fields: [string, string][] = [];
   // The extra braces keep the title's capitals
   fields.push(["title", `{${texEscape(oneLine(p.title))}}`]);
-  if (p.authors.length > 0) fields.push(["author", p.authors.map(a => texEscape(surnameFirst(a.name))).join(" and ")]);
+  if (p.authors.length > 0) fields.push(["author", p.authors.map(a => bibtexName(a.name, texEscape)).join(" and ")]);
   if (p.venue) {
     const field = type === "article" ? "journal" : type === "inproceedings" || type === "incollection" ? "booktitle" : type === "book" ? "publisher" : "howpublished";
     fields.push([field, texEscape(p.venue)]);

@@ -214,6 +214,10 @@ Three limits to know about:
 
 `export_papers` writes RIS (Zotero, EndNote, Mendeley, Covidence, Rayyan), BibTeX or CSV. With no IDs it exports the most recent results, which after a bulk search is the whole batch of up to 1,000, not only the page shown. With IDs it exports those papers, up to 500. A paper that appears twice, by ID or by DOI, is written once. In a view, tick papers on as many pages as you like and press a format.
 
+- **After a failed call there is nothing to export.** A search that fails (Semantic Scholar refuses it, or the paper or author is unknown) clears the most recent results, so "export those" cannot hand over an earlier search's papers as this one's. A search that finds nothing leaves the earlier results in place, and so does a failure of `snowball_papers` or `cluster_papers` when they were reading those results.
+- **Author names** arrive from Semantic Scholar as one string and are turned into "Surname, Given" by rule: the last word, plus particles such as "van der" or "De", with "Groth P" read as family name first. A group's name ("The RESPOND Study Group") is kept whole, by the words that mark a group. The rule is wrong for some names, for example a family name of two words with nothing joining them ("Federico García Lorca"), and a group with no such word in its name.
+- **Journal names and abstracts are cleaned** of what some publishers leave in them: `&amp;` becomes `&`, and markup such as `<italic>` is taken out.
+
 ### Datasets
 
 Semantic Scholar publishes its whole corpus as datasets: `papers`, `abstracts`, `authors`, `citations`, `paper-ids`, `publication-venues`, `tldrs`, `s2orc` (the full text of open-access papers) and the SPECTER embeddings. Each is a set of gzip-compressed files with one JSON record to a line, from 16 MB (`publication-venues`) to several hundred gigabytes. A new release appears about once a week. They are for running your own analysis over everything; to look papers up, the search tools are the way.
