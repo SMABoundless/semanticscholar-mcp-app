@@ -90,6 +90,21 @@ export function texEscape(text: string): string {
     .split(LONE_CLOSE_MARKER).join("\\textbraceright{}");
 }
 
+/**
+ * A DOI or an address for a BibTeX field. Zotero, biblatex and the LaTeX
+ * packages that make links read these fields as they stand, so nothing in
+ * them is escaped: "\_" would reach the reader as a backslash in the link.
+ * BibTeX still counts their braces, though, and one with no partner would
+ * leave the field open or close it early. Such a brace is written as %7B or
+ * %7D, the way a web address writes a brace, so a link made from the field
+ * still leads to the same place.
+ */
+export function bibtexVerbatim(value: string): string {
+  const chars = [...value];
+  const lone = loneBraces(chars);
+  return chars.map((c, i) => (lone.has(i) ? (c === "{" ? "%7B" : "%7D") : c)).join("");
+}
+
 const BIBTEX_TYPES = { article: "article", conference: "inproceedings", book: "book", "book-chapter": "incollection", preprint: "unpublished", other: "misc" } as const;
 
 /** The most letters of a name a citation key carries; a group's name can run to a line. */
@@ -120,9 +135,10 @@ function bibtexEntry(p: PaperOutput, abstracts: boolean): string {
   if (p.volume) fields.push(["volume", texEscape(p.volume)]);
   const { first, last } = pageRange(p.pages);
   if (first) fields.push(["pages", texEscape(last && last !== first ? `${first}--${last}` : first)]);
-  if (p.doi) fields.push(["doi", texEscape(p.doi)]);
+  // A DOI and an address are written as they stand: see bibtexVerbatim
+  if (p.doi) fields.push(["doi", bibtexVerbatim(p.doi)]);
   if (p.arxiv) fields.push(["eprint", texEscape(p.arxiv)], ["archiveprefix", "arXiv"]);
-  fields.push(["url", texEscape(p.doi ? `https://doi.org/${p.doi}` : p.url)]);
+  fields.push(["url", bibtexVerbatim(p.doi ? `https://doi.org/${p.doi}` : p.url)]);
   if (type === "unpublished") fields.push(["note", "Preprint"]);
   if (abstracts && p.abstract) fields.push(["abstract", texEscape(oneLine(p.abstract))]);
   return `@${type}{${bibtexKey(p)},\n${fields.map(([k, v]) => `  ${k} = {${v}}`).join(",\n")}\n}`;
