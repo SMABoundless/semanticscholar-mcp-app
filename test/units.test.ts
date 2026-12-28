@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { S2Error, errorMessage, idPath, normalizePaperId, retryWait, throttle } from "../server/services/s2-client.js";
 import { BRIEF_ENTRIES_CHARS, FULL_ENTRIES_CHARS, LIST_ABSTRACT_CHARS, boundedList, dropContained, filterNotes, forList, kindOf, offsetPage, pageLine, paperBrief, paperEntry, toAuthor, toCitation, toPaper, toPaperDetail } from "../server/services/papers.js";
-import { bibtexKey, bibtexVerbatim, csvCell, dedupePapers, exportFile, pageRange, surnameFirst, texEscape, toBibtex, toCsv, toRis } from "../server/services/export.js";
+import { bibtexKey, bibtexKeys, bibtexVerbatim, csvCell, dedupePapers, exportFile, pageRange, surnameFirst, texEscape, toBibtex, toCsv, toRis } from "../server/services/export.js";
 import { readFullTextConfig } from "../server/services/full-text.js";
 import { decodeEntities, plainText, stripMarkup } from "../server/services/text.js";
 import { groupSnippets } from "../server/tools/snippets.js";
@@ -383,6 +383,20 @@ test("a brace without its partner cannot break the BibTeX file", () => {
   const bib = toBibtex([toPaper(paper(7, { title: "Best-evidence {Ministry of Education, 2004) suggests", abstract: "An abstract with a stray } brace.", venue: "Journal {X" })), toPaper(paper(8))]);
   assert.ok(bracesBalance(bib), "every brace in the file has its partner");
   assert.ok(bib.includes("title = {{Best-evidence \\textbraceleft{}Ministry of Education, 2004) suggests}}"));
+});
+
+test("a citation key holds only letters, digits and the hyphen before the ID, and no two are the same", () => {
+  const p = toPaper(paper(7));
+  // Nothing from the ID that could end the key early or unbalance the entry
+  assert.equal(bibtexKey({ ...p, id: "ab,c}d {e1234xyz" }), "example2022-abcde123");
+  assert.equal(bibtexKey({ ...p, id: "" }), "example2022");
+  assert.equal(bibtexKey({ ...p, id: " ,{}%#\\ " }), "example2022");
+  // The same key twice would make BibTeX drop the second reference: here two IDs share their first eight characters
+  assert.deepEqual(bibtexKeys([{ ...p, id: "" }, { ...p, id: "," }, { ...p, id: "abcdef0123" }, { ...p, id: "ABCDEF01ff" }, { ...p, id: "abcdef01,9" }]),
+    ["example2022", "example2022a", "example2022-abcdef01", "example2022-ABCDEF01a", "example2022-abcdef01b"]);
+  const bib = toBibtex([{ ...p, id: "abcdef01,}" }, { ...p, id: "abcdef01" }, { ...p, id: "" }]);
+  assert.deepEqual([...bib.matchAll(/^@\w+\{(.*),$/gm)].map(m => m[1]), ["example2022-abcdef01", "example2022-abcdef01a", "example2022"]);
+  assert.ok(bracesBalance(bib), "every brace in the file has its partner");
 });
 
 test("a DOI or an address is written as it stands, except a brace without its partner", () => {

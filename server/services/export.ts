@@ -110,18 +110,50 @@ const BIBTEX_TYPES = { article: "article", conference: "inproceedings", book: "b
 /** The most letters of a name a citation key carries; a group's name can run to a line. */
 const KEY_NAME_LETTERS = 24;
 
+/** How much of a Semantic Scholar ID a citation key carries. */
+const KEY_ID_LETTERS = 8;
+
 /**
  * Citation key: first author's surname, year and the start of the Semantic
  * Scholar ID. The ID is there because surname and year collide in any sizeable
- * set, and BibTeX silently drops a reference whose key is a duplicate.
+ * set, and BibTeX silently drops a reference whose key is a duplicate. Only the
+ * ID's letters and digits go in: a comma, a brace or a space in a key breaks
+ * the entry it heads.
  */
 export function bibtexKey(p: PaperOutput): string {
   const surname = splitName(p.authors[0]?.name ?? "").family
     .normalize("NFKD").replace(/[^A-Za-z]/g, "").toLowerCase().slice(0, KEY_NAME_LETTERS) || "anon";
-  return `${surname}${p.year ?? "nd"}-${p.id.slice(0, 8)}`;
+  const id = String(p.id ?? "").replace(/[^A-Za-z0-9]/g, "").slice(0, KEY_ID_LETTERS);
+  return `${surname}${p.year ?? "nd"}${id ? `-${id}` : ""}`;
 }
 
-function bibtexEntry(p: PaperOutput, abstracts: boolean): string {
+/** a, b, … z, aa, ab, … */
+function keySuffix(n: number): string {
+  let s = "";
+  let i = n;
+  do {
+    s = String.fromCharCode(97 + (i % 26)) + s;
+    i = Math.floor(i / 26) - 1;
+  } while (i >= 0);
+  return s;
+}
+
+/**
+ * A key for each paper, no two the same whatever their case (BibTeX does not
+ * tell "Lee2020" from "lee2020"). A paper whose key is taken gets a, b, c… after it.
+ */
+export function bibtexKeys(papers: PaperOutput[]): string[] {
+  const used = new Set<string>();
+  return papers.map(p => {
+    const base = bibtexKey(p);
+    let key = base;
+    for (let n = 0; used.has(key.toLowerCase()); n++) key = `${base}${keySuffix(n)}`;
+    used.add(key.toLowerCase());
+    return key;
+  });
+}
+
+function bibtexEntry(p: PaperOutput, abstracts: boolean, key: string): string {
   const type = BIBTEX_TYPES[kindOf(p)];
   const fields: [string, string][] = [];
   // The extra braces keep the title's capitals
@@ -141,12 +173,13 @@ function bibtexEntry(p: PaperOutput, abstracts: boolean): string {
   fields.push(["url", bibtexVerbatim(p.doi ? `https://doi.org/${p.doi}` : p.url)]);
   if (type === "unpublished") fields.push(["note", "Preprint"]);
   if (abstracts && p.abstract) fields.push(["abstract", texEscape(oneLine(p.abstract))]);
-  return `@${type}{${bibtexKey(p)},\n${fields.map(([k, v]) => `  ${k} = {${v}}`).join(",\n")}\n}`;
+  return `@${type}{${key},\n${fields.map(([k, v]) => `  ${k} = {${v}}`).join(",\n")}\n}`;
 }
 
 export function toBibtex(papers: PaperOutput[], abstracts = true): string {
   if (papers.length === 0) return "";
-  return papers.map(p => bibtexEntry(p, abstracts)).join("\n\n") + "\n";
+  const keys = bibtexKeys(papers);
+  return papers.map((p, i) => bibtexEntry(p, abstracts, keys[i])).join("\n\n") + "\n";
 }
 
 // ---------- CSV ----------
