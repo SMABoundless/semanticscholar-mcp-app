@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { S2Error, errorMessage, idPath, normalizePaperId, retryWait, throttle } from "../server/services/s2-client.js";
 import { BRIEF_ENTRIES_CHARS, FULL_ENTRIES_CHARS, LIST_ABSTRACT_CHARS, boundedList, dropContained, filterNotes, forList, kindOf, offsetPage, pageLine, paperBrief, paperEntry, toAuthor, toCitation, toPaper, toPaperDetail } from "../server/services/papers.js";
-import { bibtexKey, csvCell, dedupePapers, exportFile, pageRange, surnameFirst, texEscape, toBibtex, toCsv, toRis } from "../server/services/export.js";
+import { bibtexKey, bibtexVerbatim, csvCell, dedupePapers, exportFile, pageRange, surnameFirst, texEscape, toBibtex, toCsv, toRis } from "../server/services/export.js";
 import { readFullTextConfig } from "../server/services/full-text.js";
 import { decodeEntities, plainText, stripMarkup } from "../server/services/text.js";
 import { groupSnippets } from "../server/tools/snippets.js";
@@ -383,4 +383,26 @@ test("a brace without its partner cannot break the BibTeX file", () => {
   const bib = toBibtex([toPaper(paper(7, { title: "Best-evidence {Ministry of Education, 2004) suggests", abstract: "An abstract with a stray } brace.", venue: "Journal {X" })), toPaper(paper(8))]);
   assert.ok(bracesBalance(bib), "every brace in the file has its partner");
   assert.ok(bib.includes("title = {{Best-evidence \\textbraceleft{}Ministry of Education, 2004) suggests}}"));
+});
+
+test("a DOI or an address is written as it stands, except a brace without its partner", () => {
+  // Zotero, biblatex and LaTeX's link packages read these fields as they are, so "_", "%", "#", "&" and "~" must not gain a backslash
+  assert.equal(bibtexVerbatim("10.1007/978-981-16-6034-4_13"), "10.1007/978-981-16-6034-4_13");
+  assert.equal(bibtexVerbatim("https://example.org/~a_b?x=1&y=50%25#top"), "https://example.org/~a_b?x=1&y=50%25#top");
+  assert.equal(bibtexVerbatim("10.1002/(SICI)1097-4571(199009)41:6<391::AID-ASI1>3.0.CO;2-9"), "10.1002/(SICI)1097-4571(199009)41:6<391::AID-ASI1>3.0.CO;2-9");
+  assert.equal(bibtexVerbatim("10.1000/a{b}c"), "10.1000/a{b}c");
+  // BibTeX counts the braces all the same; one with no partner is written the way a web address writes it
+  assert.equal(bibtexVerbatim("10.1000/a{b"), "10.1000/a%7Bb");
+  assert.equal(bibtexVerbatim("10.1000/a}b{c"), "10.1000/a%7Db%7Bc");
+  const bib = toBibtex([
+    toPaper(paper(7, { externalIds: { DOI: "10.1007/978-981-16-6034-4_13" } })),
+    toPaper(paper(8, { externalIds: { DOI: "10.1000/a{b_c" }, venue: "Food & Function" }))
+  ]);
+  assert.ok(bib.includes("  doi = {10.1007/978-981-16-6034-4_13},"));
+  assert.ok(bib.includes("  url = {https://doi.org/10.1007/978-981-16-6034-4_13}"));
+  assert.ok(bib.includes("  doi = {10.1000/a%7Bb_c},"));
+  assert.ok(bib.includes("  url = {https://doi.org/10.1000/a%7Bb_c}"));
+  // Every other field is still escaped
+  assert.ok(bib.includes("{Food \\& Function}"));
+  assert.ok(bracesBalance(bib), "every brace in the file has its partner");
 });
