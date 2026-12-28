@@ -54,15 +54,40 @@ export function toRis(papers: PaperOutput[], abstracts = true): string {
 // next rule would escape again. So backslashes wait on a marker with no special
 // characters and are put back last.
 const BACKSLASH_MARKER = "\u0000BS\u0000";
+// A brace with no partner waits on a marker too, and is written as a command
+const LONE_OPEN_MARKER = "\u0000LB\u0000";
+const LONE_CLOSE_MARKER = "\u0000RB\u0000";
 
-/** Escapes the characters TeX treats as syntax. */
+/**
+ * The braces in a text that have no partner. BibTeX counts braces even after
+ * a backslash, so "\{" on its own would leave the field open, and "\}"
+ * would close it early: either way the rest of the file is misread.
+ */
+function loneBraces(chars: string[]): Set<number> {
+  const lone = new Set<number>();
+  const open: number[] = [];
+  chars.forEach((c, i) => {
+    if (c === "{") open.push(i);
+    else if (c === "}" && open.pop() === undefined) lone.add(i);
+  });
+  for (const i of open) lone.add(i);
+  return lone;
+}
+
+/** Escapes the characters TeX treats as syntax. Paired braces become \{ and \}; a lone one becomes a command. */
 export function texEscape(text: string): string {
-  return text
+  const chars = [...text];
+  const lone = loneBraces(chars);
+  return chars
+    .map((c, i) => (lone.has(i) ? (c === "{" ? LONE_OPEN_MARKER : LONE_CLOSE_MARKER) : c))
+    .join("")
     .replace(/\\/g, BACKSLASH_MARKER)
     .replace(/([&%$#_{}])/g, "\\$1")
     .replace(/~/g, "\\textasciitilde{}")
     .replace(/\^/g, "\\textasciicircum{}")
-    .split(BACKSLASH_MARKER).join("\\textbackslash{}");
+    .split(BACKSLASH_MARKER).join("\\textbackslash{}")
+    .split(LONE_OPEN_MARKER).join("\\textbraceleft{}")
+    .split(LONE_CLOSE_MARKER).join("\\textbraceright{}");
 }
 
 const BIBTEX_TYPES = { article: "article", conference: "inproceedings", book: "book", "book-chapter": "incollection", preprint: "unpublished", other: "misc" } as const;
