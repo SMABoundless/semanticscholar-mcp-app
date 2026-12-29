@@ -1,5 +1,5 @@
 export const SERVER_NAME = "semanticscholar-mcp-app";
-export const SERVER_VERSION = "0.8.1";
+export const SERVER_VERSION = "0.8.2";
 
 export const GRAPH_API = "https://api.semanticscholar.org/graph/v1";
 export const RECOMMENDATIONS_API = "https://api.semanticscholar.org/recommendations/v1";
