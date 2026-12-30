@@ -12,6 +12,21 @@ export class S2Error extends Error {
   }
 }
 
+/** The connection failed before a whole reply arrived; the message is ready to show. */
+export class ConnectionError extends Error {}
+
+/**
+ * Explains a failed connection. Node's own message is only "fetch failed" or,
+ * once a reply has begun, "terminated"; the cause may hold a code such as
+ * ENOTFOUND. A timeout is passed on as it is, since errorMessage explains it.
+ */
+function explain(e: unknown, replyBegun: boolean): unknown {
+  if (e instanceof Error && e.name === "TimeoutError") return e;
+  if (replyBegun) return new ConnectionError(`The connection to Semantic Scholar closed before the whole reply arrived. Try again shortly.`, { cause: e });
+  const code = e instanceof Error ? (e.cause as { code?: unknown } | undefined)?.code : undefined;
+  return new ConnectionError(`Could not reach Semantic Scholar${typeof code === "string" ? ` (${code})` : ""}. Check the network connection and try again.`, { cause: e });
+}
+
 /**
  * Pacing and retries. A key allows one request a second, so requests are sent
  * one at a time, spaced apart; a refusal for going too fast, or a server
@@ -76,13 +91,13 @@ export async function s2Request<T>({ base, path, method = "GET", params, body }:
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
+    }).catch((e: unknown) => { throw explain(e, false); });
     if (RETRY_STATUS.has(resp.status) && attempt < throttle.retries) {
       await resp.body?.cancel();
       await sleep(retryWait(attempt, resp.headers.get("retry-after")));
       continue;
     }
-    const text = await resp.text();
+    const text = await resp.text().catch((e: unknown) => { throw explain(e, true); });
     let data: unknown = null;
     try {
       data = JSON.parse(text);
@@ -102,6 +117,8 @@ export async function s2Request<T>({ base, path, method = "GET", params, body }:
 /** What to tell the user when a request failed. `what` names the thing asked for, e.g. "paper DOI:10.1/x". */
 export function errorMessage(e: unknown, what?: string): string {
   if (e instanceof S2Error) {
+    // A page in place of the JSON, with a status that says all is well
+    if (e.status < 300) return "Semantic Scholar sent a reply that could not be read. It may be down for maintenance; try again shortly.";
     if (e.status === 404) return `Semantic Scholar has no ${what ?? "record for that ID"}. Check the ID, or look the paper up by title with paper_match.`;
     if (e.status === 429) {
       return apiKey()
@@ -114,6 +131,7 @@ export function errorMessage(e: unknown, what?: string): string {
     if (e.status >= 500) return `Semantic Scholar is not answering at the moment (HTTP ${e.status}). Try again shortly.`;
     return `Semantic Scholar could not use this request (HTTP ${e.status}): ${e.detail}`;
   }
+  if (e instanceof ConnectionError) return e.message;
   if (e instanceof Error && e.name === "TimeoutError") {
     return `Semantic Scholar did not answer within ${REQUEST_TIMEOUT_MS / 1000} seconds. Try again shortly.`;
   }
