@@ -5,7 +5,7 @@ cff-version: 1.2.0
 message: "If this app helped your research, please cite it as below."
 type: software
 title: Semantic Scholar MCP App
-version: "0.8.2"
+version: "0.8.3"
 doi: 10.5281/zenodo.25474347
 authors:
   - family-names: Adams
