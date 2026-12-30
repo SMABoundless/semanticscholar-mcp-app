@@ -55,7 +55,7 @@ export function AppShell<T>({ toolName, children }: AppShellProps<T>) {
   const [busy, setBusy] = useState(false);
   const [canCallTools, setCanCallTools] = useState(false);
   const [blockedLink, setBlockedLink] = useState<string | null>(null);
-  const [app] = useState(() => new App({ name: "Semantic Scholar", version: "0.8.2" }));
+  const [app] = useState(() => new App({ name: "Semantic Scholar", version: "0.8.3" }));
   const args = useRef<Record<string, unknown>>({});
   // Folding: every view can be shut to one labelled strip and opened again
   const [open, setOpen] = useState(() => startsOpen(toolName, document.documentElement.dataset.viewsStart));
